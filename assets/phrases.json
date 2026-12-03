@@ -1,0 +1,27 @@
+{
+  "dismiss": [
+    "nothing", "nothing at all", "its nothing", "it's nothing", "nothing never mind", "no nothing",
+    "never mind", "nevermind", "never mind that", "cancel", "cancel that", "cancel it",
+    "forget it", "forget that", "forget about it", "no", "nope", "no thanks", "no thank you",
+    "stop", "stop it", "not now", "not you", "false alarm", "my mistake", "my bad", "wrong",
+    "ignore that", "ignore it", "ignore me", "skip it", "leave it", "scratch that",
+    "disregard", "disregard that", "abort", "quit", "exit", "go away", "go back to sleep", "sleep",
+    "be quiet", "shut up", "that's all", "i didn't call you", "i wasn't talking to you",
+    "wasn't talking to you", "i didn't say anything", "i didn't mean to call you", "i don't need anything"
+  ],
+  "confirm": [
+    "confirm", "confirm it", "confirmed", "accept", "accept it", "accepted", "execute", "execute it",
+    "continue", "yes", "yes please", "yes do it", "yes go ahead", "yeah", "yep", "okay", "ok", "sure",
+    "go", "go ahead", "go on", "go for it", "do it", "run", "run it", "allow", "allow it",
+    "approve", "approve it", "approved", "proceed", "permit", "agree", "i agree", "enter",
+    "press enter", "hit enter", "fine", "that's fine", "affirmative", "carry on", "make it so",
+    "you can", "you may", "granted", "permission granted", "start", "launch"
+  ],
+  "cancel": [
+    "cancel", "cancel it", "cancel that", "deny", "deny it", "denied", "reject", "reject it", "rejected",
+    "no", "nope", "no thanks", "no way", "stop", "stop it", "abort", "don't", "do not", "don't do it",
+    "don't run it", "don't run that", "decline", "refuse", "escape", "press escape", "never mind",
+    "nevermind", "forget it", "negative", "not allowed", "skip", "skip it", "leave it", "block",
+    "block it", "disallow", "quit", "exit", "back", "wait", "hold on"
+  ]
+}

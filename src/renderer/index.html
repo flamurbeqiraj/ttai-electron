@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Assistant</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-mode="idle" data-focus="orb">
+    <div class="backdrop"></div>
+    <div class="drag"></div>
+
+    <!-- The whole window below the title strip is the visual frame. -->
+    <main id="stage">
+      <div id="frames"></div>
+      <section id="console" hidden>
+        <header>
+          <span class="prompt">&gt;_</span>
+          <code id="console-command"></code>
+          <span id="console-state"></span>
+        </header>
+        <pre id="console-output"></pre>
+      </section>
+    </main>
+    <div id="scrim"></div>
+
+    <div id="orb-wrap" title=""><canvas id="orb" width="840" height="840"></canvas></div>
+    <div id="talk">
+      <div id="line"></div>
+      <div id="status"></div>
+    </div>
+    <div id="toast"></div>
+
+    <section id="approval" hidden>
+      <div class="card">
+        <div class="label" id="approval-label"></div>
+        <p id="approval-reason"></p>
+        <pre id="approval-command"></pre>
+        <div class="meta" id="approval-meta"></div>
+        <div class="keys disarmed" id="approval-keys">
+          <div class="key"><img src="/assets/ui/key-enter.svg" alt="Enter key" /><span>allow</span></div>
+          <div class="key"><img src="/assets/ui/key-esc.svg" alt="Escape key" /><span>deny</span></div>
+        </div>
+        <div id="approval-voice"></div>
+      </div>
+    </section>
+
+    <button id="gear" aria-label="Settings" title="Settings (Windows asks for your PIN or password)">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3.2" />
+        <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+      </svg>
+    </button>
+    <button id="history-button" aria-label="History" title="History (Windows asks for your PIN or password)">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" />
+        <path d="M3 4.5v4h4" />
+        <path d="M12 7.5V12l3 2" />
+      </svg>
+    </button>
+    <div id="flags"></div>
+    <div id="cost"></div>
+
+    <button id="save-visual" type="button" title="Save what is shown as a file" hidden>
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" />
+      </svg>
+      <span>save</span>
+    </button>
+
+    <!-- First start: the assistant asks for its name. -->
+    <section id="welcome" hidden>
+      <div class="card narrow">
+        <label class="label" for="welcome-input">Hello</label>
+        <h1 id="welcome-title">What do you want to call me?</h1>
+        <input id="welcome-input" class="field" type="text" placeholder="a name, like Nova" maxlength="30" autocomplete="off" spellcheck="false" />
+        <div id="welcome-status" class="status"></div>
+        <div class="keys small">
+          <div class="key" id="welcome-save" role="button"><img src="/assets/ui/key-enter.svg" alt="Enter key" /><span>continue</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="settings" hidden>
+      <div class="card settings-card">
+        <div id="settings-tabs" class="segmented tabs" role="tablist" aria-label="Settings">
+          <button type="button" role="tab" data-tab="name">Name</button>
+          <button type="button" role="tab" data-tab="ai">AI</button>
+          <button type="button" role="tab" data-tab="memory">Memory</button>
+        </div>
+
+        <div class="tab-panel" data-panel="name" role="tabpanel">
+          <label class="label" for="name-input">What you call me</label>
+          <input id="name-input" class="field" type="text" placeholder="a name, like Nova" maxlength="30" autocomplete="off" spellcheck="false" />
+          <div id="name-status" class="status"></div>
+        </div>
+
+        <div class="tab-panel" data-panel="ai" role="tabpanel" hidden>
+          <div class="label">Models run on</div>
+          <div id="provider-switch" class="segmented" role="radiogroup" aria-label="Where the models run"></div>
+          <div id="provider-status"></div>
+
+          <label class="label spaced" for="key-input">OpenAI API key</label>
+          <div class="key-row">
+            <input id="key-input" class="field" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" />
+            <button id="key-reveal" type="button" aria-label="Show the key" title="Show the key (Windows asks for your PIN or password)" hidden>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+                <circle cx="12" cy="12" r="3" />
+                <path class="slash" d="M4 4l16 16" />
+              </svg>
+            </button>
+          </div>
+          <div id="key-status" class="status"></div>
+
+          <div class="label spaced">Models</div>
+          <div id="model-rows"></div>
+        </div>
+
+        <div class="tab-panel" data-panel="memory" role="tabpanel" hidden>
+          <div class="memory-head">
+            <span class="label">What I remember</span>
+            <span id="memory-status"></span>
+          </div>
+          <div class="memory-add">
+            <textarea id="memory-new" class="field" rows="1" maxlength="2000" placeholder="add something to remember…" spellcheck="false"></textarea>
+            <button id="memory-add-button" type="button">add</button>
+          </div>
+          <div id="memory-list"></div>
+        </div>
+
+        <div class="keys small">
+          <div class="key" id="settings-save" role="button"><img src="/assets/ui/key-enter.svg" alt="Enter key" /><span>save</span></div>
+          <div class="key" id="settings-close" role="button"><img src="/assets/ui/key-esc.svg" alt="Escape key" /><span>close</span></div>
+        </div>
+      </div>
+      <div id="model-menu" hidden>
+        <input id="model-search" type="text" placeholder="search models…" autocomplete="off" spellcheck="false" aria-label="Search models" />
+        <div id="model-list" role="listbox"></div>
+      </div>
+    </section>
+
+    <section id="history" hidden>
+      <div class="card history-card">
+        <header>
+          <span class="label">History</span>
+          <span id="history-status"></span>
+          <div class="key" id="history-close" role="button"><img src="/assets/ui/key-esc.svg" alt="Escape key" /><span>close</span></div>
+        </header>
+        <div id="history-list">
+          <button id="history-older" type="button" hidden>show older</button>
+          <div id="history-rows"></div>
+        </div>
+      </div>
+      <div id="history-preview" hidden>
+        <header>
+          <button id="history-preview-back" type="button">‹ back</button>
+          <span id="history-preview-title"></span>
+          <button id="history-preview-download" type="button">download</button>
+        </header>
+        <div id="history-frame"></div>
+      </div>
+    </section>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

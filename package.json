@@ -1,0 +1,36 @@
+{
+  "name": "ttai-electron",
+  "version": "1.1.0",
+  "productName": "Joe",
+  "description": "A voice-first desktop AI assistant you name yourself (wake word, live transcription, speech, visuals, memory, approved PC commands).",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "node scripts/build.js",
+    "setup": "node scripts/setup.js",
+    "postinstall": "node scripts/setup.js",
+    "test": "node --test \"test/unit/*.test.js\"",
+    "test:e2e": "node test/e2e/run.js"
+  },
+  "private": true,
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "mongodb": "^7.9.1",
+    "openai": "^7.64.0",
+    "vosk-browser": "^0.0.8",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.0",
+    "electron": "^45.4.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flamurbeqiraj/ttai-electron.git"
+  },
+  "bugs": {
+    "url": "https://github.com/flamurbeqiraj/ttai-electron/issues"
+  },
+  "homepage": "https://github.com/flamurbeqiraj/ttai-electron#readme"
+}

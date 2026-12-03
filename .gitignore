@@ -1,0 +1,7 @@
+node_modules/
+dist/
+assets/models/*.tar.gz
+assets/models/*.download
+.env
+*.log
+.claude/

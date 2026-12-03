@@ -1,0 +1,15 @@
+{
+  "note": "US dollars per 1 million tokens unless the name says otherwise. Used only for the cost estimate shown after a request; edit when OpenAI changes prices, or override single models under \"pricing\" in config.json. A model that is not listed is shown as 'price unknown'.",
+  "updated": "2026-12-02",
+  "webSearchCall": 0.01,
+  "models": {
+    "gpt-6.2-sol": { "input": 2, "cachedInput": 0.1, "output": 10 },
+    "gpt-6.1-sol": { "input": 2, "cachedInput": 0.1, "output": 10 },
+    "gpt-6-luna": { "input": 0.1, "cachedInput": 0.01, "output": 0.5 },
+    "gpt-realtime-2.1": { "audioInput": 32, "cachedAudioInput": 0.4, "audioOutput": 64 },
+    "gpt-realtime-2.1-mini": { "input": 0.6, "cachedInput": 0.06, "output": 2.4, "audioInput": 10, "cachedAudioInput": 0.3, "audioOutput": 20 },
+    "gpt-live-transcribe": { "perMinute": 0.017 },
+    "text-embedding-3-small": { "input": 0.02 },
+    "text-embedding-3-large": { "input": 0.13 }
+  }
+}

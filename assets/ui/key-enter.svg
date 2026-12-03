@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="132" height="56" viewBox="0 0 132 56">
+  <rect x="2" y="7" width="128" height="46" rx="11" fill="#070912" stroke="#3a4160" stroke-width="1.5"/>
+  <rect x="2" y="2" width="128" height="46" rx="11" fill="#0c1020" stroke="#9aa3c4" stroke-width="1.5">
+    <animate attributeName="stroke-opacity" values="1;0.35;1" dur="1.8s" repeatCount="indefinite"/>
+  </rect>
+  <text x="50" y="30.5" fill="#cdd5f2" font-family="Segoe UI, system-ui, sans-serif" font-size="15" letter-spacing="1.2" text-anchor="middle">Enter</text>
+  <path d="M108 17v10H91m5.5-5.5L91 27l5.5 5.5" fill="none" stroke="#cdd5f2" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
