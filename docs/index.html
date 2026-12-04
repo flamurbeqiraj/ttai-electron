@@ -47,9 +47,60 @@
           </span>
           <span id="demo-cost"></span>
         </div>
-        <canvas id="orb" width="840" height="840"></canvas>
-        <div id="line" data-kind="hint"></div>
-        <div id="status"></div>
+        <!-- A fixed height: nothing below moves while the words change. -->
+        <div class="screen" id="screen" data-focus="orb">
+          <div id="visual" aria-hidden="true">
+            <!-- Stand-ins for what the assistant shows: outlines, not real pictures or pages. -->
+            <div class="v-image" id="v-image" hidden>
+              <div class="frame">
+                <svg viewBox="0 0 240 180" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                  <defs>
+                    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0" stop-color="#5cf2ff" />
+                      <stop offset="0.6" stop-color="#a67bff" />
+                      <stop offset="1" stop-color="#ff5ca8" />
+                    </linearGradient>
+                  </defs>
+                  <g class="scene" stroke="rgba(140,160,255,0.35)" stroke-width="1.5">
+                    <circle cx="198" cy="38" r="15" pathLength="1" />
+                    <path d="M14 158 H226" pathLength="1" />
+                    <path d="M22 158 Q40 120 62 158" pathLength="1" />
+                  </g>
+                  <g class="cat" stroke="url(#ink)" stroke-width="2.4">
+                    <path d="M82 54 L78 20 L104 38 Q120 32 136 38 L162 20 L158 54 Q166 68 160 84 Q148 104 120 104 Q92 104 80 84 Q74 68 82 54 Z" pathLength="1" />
+                    <path d="M92 100 Q72 130 80 158 L160 158 Q168 130 148 100" pathLength="1" />
+                    <path d="M160 152 Q196 150 192 116 Q190 102 178 106" pathLength="1" />
+                    <path d="M104 158 V138 M136 158 V138" pathLength="1" />
+                    <path d="M100 66 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M132 66 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0" pathLength="1" />
+                    <path d="M116 79 H124 L120 84 Z M90 80 L64 74 M90 86 L66 90 M150 80 L176 74 M150 86 L174 90" pathLength="1" />
+                  </g>
+                </svg>
+              </div>
+            </div>
+            <div class="v-page" id="v-page" hidden>
+              <div class="sk title"></div>
+              <div class="sk sub"></div>
+              <div class="cards">
+                <div><i class="sk dot"></i><i class="sk l1"></i><i class="sk l2"></i></div>
+                <div><i class="sk dot"></i><i class="sk l1"></i><i class="sk l2"></i></div>
+                <div><i class="sk dot"></i><i class="sk l1"></i><i class="sk l2"></i></div>
+              </div>
+              <div class="lower">
+                <div class="chart"><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+                <div class="rows"><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>
+              </div>
+            </div>
+          </div>
+          <div id="orb-wrap"><canvas id="orb" width="840" height="840"></canvas></div>
+          <div id="talk">
+            <div id="line" data-kind="hint"></div>
+            <div id="status"></div>
+          </div>
+          <span id="demo-save" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" /></svg>
+            save
+          </span>
+        </div>
         <div class="segmented" id="demo-modes" role="radiogroup" aria-label="What the orb shows">
           <button type="button" role="radio" data-mode="auto" aria-checked="true">Demo</button>
           <button type="button" role="radio" data-mode="idle" aria-checked="false">Idle</button>

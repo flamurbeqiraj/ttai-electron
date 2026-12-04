@@ -19,6 +19,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 76px;
@@ -301,18 +305,43 @@ h1 b {
   white-space: nowrap;
 }
 
+/* The screen keeps one height whatever it shows, so the page below never moves. */
+.screen {
+  position: relative;
+  height: 430px;
+}
+
+#orb-wrap {
+  position: absolute;
+  z-index: 2;
+  width: 300px;
+  height: 300px;
+  left: calc(50% - 150px);
+  top: 0px;
+  transition: left 0.7s var(--ease), top 0.7s var(--ease), width 0.7s var(--ease), height 0.7s var(--ease);
+}
+
 #orb {
   display: block;
-  width: min(100%, 400px);
-  aspect-ratio: 1;
-  margin: -14px auto -40px;
+  width: 100%;
+  height: 100%;
+}
+
+#talk {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 124px;
+  text-align: center;
 }
 
 #line {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  height: 2.7em;
+  height: 78px;
   overflow: hidden;
   font-family: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
   font-size: clamp(17px, 1.9vw, 23px);
@@ -348,12 +377,272 @@ h1 b {
 }
 
 #status {
-  height: 1.4em;
+  height: 18px;
   margin-top: 12px;
+  overflow: hidden;
   font-size: 11px;
+  line-height: 18px;
   letter-spacing: 0.34em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+/* Something is shown: it takes the screen, the orb and the words go to the corner. */
+.screen[data-focus="content"] #orb-wrap {
+  width: 68px;
+  height: 68px;
+  left: -8px;
+  top: 366px;
+}
+
+.screen[data-focus="content"] #talk {
+  left: 64px;
+  right: 86px;
+  height: 58px;
+  text-align: left;
+}
+
+.screen[data-focus="content"] #line {
+  height: 38px;
+  font-size: 14px !important;
+  line-height: 1.35;
+}
+
+.screen[data-focus="content"] #status {
+  height: 14px;
+  margin-top: 4px;
+  font-size: 9.5px;
+  line-height: 14px;
+}
+
+#demo-save {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(8, 10, 22, 0.78);
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.screen[data-focus="content"] #demo-save {
+  opacity: 1;
+}
+
+/* ---- what the demo shows: outlines only ------------------------------------- */
+
+#visual {
+  position: absolute;
+  inset: 2px 0 72px 0;
+  opacity: 0;
+  transition: opacity 0.45s;
+}
+
+.screen[data-focus="content"] #visual {
+  opacity: 1;
+}
+
+.sk,
+.v-image .frame {
+  background: linear-gradient(100deg, rgba(140, 160, 255, 0.1) 30%, rgba(140, 160, 255, 0.24) 50%, rgba(140, 160, 255, 0.1) 70%) 0 0 / 250% 100%;
+  animation: shimmer 1.5s linear infinite;
+}
+
+.v-image,
+.v-page {
+  position: absolute;
+  inset: 0;
+}
+
+.v-image {
+  display: grid;
+  place-items: center;
+}
+
+.v-image .frame {
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.v-image.done .frame {
+  animation: none;
+  background: radial-gradient(80% 80% at 50% 40%, rgba(60, 80, 200, 0.22), rgba(0, 0, 0, 0.4));
+  transition: background 0.6s;
+}
+
+.v-image svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.v-image path,
+.v-image circle {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.v-image.done path,
+.v-image.done circle {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 1.1s ease-in-out;
+}
+
+.v-image.done .cat path:nth-child(2) { transition-delay: 0.5s; }
+.v-image.done .cat path:nth-child(3) { transition-delay: 0.9s; }
+.v-image.done .cat path:nth-child(4) { transition-delay: 1.2s; }
+.v-image.done .cat path:nth-child(5) { transition-delay: 1.4s; }
+.v-image.done .cat path:nth-child(6) { transition-delay: 1.6s; }
+.v-image.done .cat { filter: drop-shadow(0 0 6px rgba(92, 242, 255, 0.45)); }
+
+.v-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.3);
+  text-align: left;
+}
+
+.v-page > * {
+  animation: rise 0.5s var(--ease) both;
+}
+
+.v-page > .sk {
+  animation: rise 0.5s var(--ease) both, shimmer 1.5s linear infinite;
+}
+
+.v-page > :nth-child(2) { animation-delay: 0.35s, 0s; }
+.v-page > :nth-child(3) { animation-delay: 0.8s; }
+.v-page > :nth-child(4) { animation-delay: 1.5s; }
+
+.sk {
+  display: block;
+  border-radius: 6px;
+}
+
+.sk.title {
+  flex: none;
+  width: 48%;
+  height: 18px;
+  background-color: rgba(92, 242, 255, 0.16);
+}
+
+.sk.sub {
+  flex: none;
+  width: 30%;
+  height: 9px;
+}
+
+.cards {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.cards div {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 7px 10px;
+  align-items: center;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.cards .dot {
+  grid-row: span 2;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+
+.cards div:nth-child(1) .dot { background-color: rgba(92, 242, 255, 0.3); }
+.cards div:nth-child(2) .dot { background-color: rgba(166, 123, 255, 0.35); }
+.cards div:nth-child(3) .dot { background-color: rgba(255, 92, 168, 0.3); }
+
+.cards .l1 { height: 9px; }
+.cards .l2 { width: 60%; height: 7px; }
+
+.lower {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 16px;
+}
+
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  padding: 0 4px;
+  border-bottom: 1px solid rgba(140, 160, 255, 0.35);
+}
+
+.chart b {
+  flex: 1;
+  border-radius: 5px 5px 0 0;
+  background: linear-gradient(180deg, var(--accent), rgba(166, 123, 255, 0.5));
+  transform-origin: bottom;
+  animation: grow 0.7s var(--ease) both;
+}
+
+.chart b:nth-child(1) { height: 38%; animation-delay: 1.7s; }
+.chart b:nth-child(2) { height: 62%; animation-delay: 1.8s; }
+.chart b:nth-child(3) { height: 48%; animation-delay: 1.9s; }
+.chart b:nth-child(4) { height: 88%; animation-delay: 2s; }
+.chart b:nth-child(5) { height: 70%; animation-delay: 2.1s; }
+.chart b:nth-child(6) { height: 54%; animation-delay: 2.2s; }
+.chart b:nth-child(7) { height: 30%; animation-delay: 2.3s; }
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.rows .sk {
+  height: 8px;
+}
+
+.rows .sk:nth-child(2) { width: 82%; }
+.rows .sk:nth-child(3) { width: 93%; }
+.rows .sk:nth-child(4) { width: 70%; }
+.rows .sk:nth-child(5) { width: 55%; }
+
+@keyframes shimmer {
+  from { background-position: 125% 0; }
+  to { background-position: -125% 0; }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes grow {
+  from { transform: scaleY(0); }
 }
 
 .segmented {

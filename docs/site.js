@@ -68,48 +68,107 @@ function show(next, status = '') {
   $('status').textContent = status;
 }
 
+/** Puts a stand-in for a picture or a page on the screen, or takes it away. */
+function setVisual(kind) {
+  $('screen').dataset.focus = kind ? 'content' : 'orb';
+  for (const id of ['image', 'page']) {
+    const el = $(`v-${id}`);
+    el.classList.remove('done');
+    // Hiding and showing starts its animations again.
+    el.hidden = true;
+    if (id === kind) {
+      void el.offsetWidth;
+      el.hidden = false;
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
-// The demo: one request from wake word to answer, over and over
+// The demo: three requests from wake word to answer, over and over
 
 let run = 0;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const SCENES = [
+  {
+    ask: () => `Hey ${name}, how many days are left until New Year?`,
+    stages: [['understanding', 900], ['thinking', 1900]],
+    caption: () => {
+      const days = daysToNewYear();
+      return days === 1 ? 'Just one day. Tomorrow is New Year.' : `${days} days. Enough time to make a plan.`;
+    },
+    cost: '≈ $0.004 · 1.2k in · 60 out',
+  },
+  {
+    ask: () => `Hey ${name}, draw me a cat sitting in the sun.`,
+    stages: [['understanding', 800], ['thinking', 1100]],
+    visual: 'image',
+    caption: () => 'Here is your cat, enjoying the sun.',
+    cost: '≈ $0.042 · 1.4k in · 90 out',
+  },
+  {
+    ask: () => `Hey ${name}, compare the three biggest planets.`,
+    stages: [['understanding', 800], ['searching the web', 1500], ['thinking', 1300]],
+    visual: 'page',
+    caption: () => 'Here they are side by side: Jupiter, Saturn and Uranus.',
+    cost: '≈ $0.021 · 3.3k in · 1.0k out',
+  },
+];
+
 async function demo() {
   const mine = ++run;
   const alive = () => mine === run;
-  while (alive()) {
-    $('demo-cost').textContent = '';
-    show('idle');
-    setLine('hint', HINTS.idle());
-    await wait(2600);
-    if (!alive()) return;
+  const pause = async (ms) => {
+    await wait(ms);
+    return alive();
+  };
 
+  setVisual(null);
+  $('demo-cost').textContent = '';
+  show('idle');
+  setLine('hint', HINTS.idle());
+  if (!(await pause(2400))) return;
+
+  for (let i = 0; alive(); i = (i + 1) % SCENES.length) {
+    const scene = SCENES[i];
+
+    // Listening: whatever was shown gives the screen back to the orb.
+    setVisual(null);
     show('listening', 'listening');
-    const words = `Hey ${name}, how many days are left until New Year?`.split(' ');
+    const words = scene.ask().split(' ');
     setLine('transcript', '');
     for (const word of words) {
       setLine('transcript', `${word} `, true);
-      await wait(190 + Math.random() * 130);
-      if (!alive()) return;
+      if (!(await pause(190 + Math.random() * 130))) return;
     }
-    await wait(900);
-    if (!alive()) return;
+    if (!(await pause(900))) return;
 
     setLine('said', words.join(' '));
-    for (const [stage, ms] of [['understanding', 900], ['thinking', 1900]]) {
+    for (const [stage, ms] of scene.stages) {
       show('thinking', stage);
-      await wait(ms);
-      if (!alive()) return;
+      if (!(await pause(ms))) return;
     }
 
-    const days = daysToNewYear();
+    if (scene.visual === 'image') {
+      // The picture takes a moment; then it is drawn in.
+      setVisual('image');
+      show('thinking', 'painting');
+      if (!(await pause(2600))) return;
+      $('v-image').classList.add('done');
+    } else if (scene.visual === 'page') {
+      // A page is written while the answer is already being spoken.
+      setVisual('page');
+    }
+
     show('speaking');
-    setLine('caption', days === 1 ? 'Just one day. Tomorrow is New Year.' : `${days} days. Enough time to make a plan.`);
-    await wait(4200);
-    if (!alive()) return;
-    $('demo-cost').textContent = '≈ $0.004 · 1.2k in · 60 out';
+    setLine('caption', scene.caption());
+    if (!(await pause(4400))) return;
+
+    $('demo-cost').textContent = scene.cost;
     show('idle');
-    await wait(2400);
+    setLine('hint', scene.visual ? '' : HINTS.idle());
+    if (!(await pause(scene.visual ? 3200 : 2400))) return;
+    $('demo-cost').textContent = '';
   }
 }
 
@@ -126,6 +185,7 @@ function choose(picked) {
     return;
   }
   run++;
+  setVisual(null);
   $('demo-cost').textContent = '';
   show(picked, picked === 'idle' ? '' : picked);
   setLine('hint', HINTS[picked]());
@@ -147,7 +207,7 @@ function applyName(typed) {
   const status = $('name-status');
   status.className = clean ? 'status ok' : 'status';
   status.textContent = clean ? `You will wake me by saying “Hey ${name}”.` : 'This is the first thing the app asks. Try it: this page will use the name too.';
-  if (mode === 'idle') setLine('hint', HINTS.idle());
+  if (mode === 'idle' && $('screen').dataset.focus === 'orb') setLine('hint', HINTS.idle());
 }
 
 $('name-input').addEventListener('input', (event) => applyName(event.target.value));
