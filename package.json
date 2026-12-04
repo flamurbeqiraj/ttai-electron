@@ -10,7 +10,8 @@
     "setup": "node scripts/setup.js",
     "postinstall": "node scripts/setup.js",
     "test": "node --test \"test/unit/*.test.js\"",
-    "test:e2e": "node test/e2e/run.js"
+    "test:e2e": "node test/e2e/run.js",
+    "installer": "node scripts/build.js dist/stage && electron-builder --prepackaged dist/stage/Joe-win32-x64 --win nsis --publish never"
   },
   "private": true,
   "license": "MIT",
@@ -23,7 +24,8 @@
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",
-    "electron": "^45.4.1"
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0"
   },
   "repository": {
     "type": "git",
@@ -32,5 +34,23 @@
   "bugs": {
     "url": "https://github.com/flamurbeqiraj/ttai-electron/issues"
   },
-  "homepage": "https://github.com/flamurbeqiraj/ttai-electron#readme"
+  "homepage": "https://flamurbeqiraj.github.io/ttai-electron/",
+  "build": {
+    "appId": "io.github.flamurbeqiraj.ttai",
+    "productName": "Joe",
+    "directories": {
+      "output": "dist/installer"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "TTAI-Setup.exe",
+      "shortcutName": "TTAI",
+      "uninstallDisplayName": "TTAI",
+      "oneClick": true,
+      "perMachine": false
+    }
+  }
 }

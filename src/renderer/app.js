@@ -5,6 +5,7 @@ import { Orb } from './orb.js';
 import { createSettings, wakeWords } from './settings.js';
 import { createWelcome } from './welcome.js';
 import { createHistory } from './history.js';
+import { createHelp } from './help.js';
 
 const joe = window.joe;
 const $ = (id) => document.getElementById(id);
@@ -77,6 +78,7 @@ let wake = null;
 let settings = null;
 let history = null;
 let welcome = null;
+let help = null;
 // When there was last something going on, or the user last touched the window.
 let quietSince = performance.now();
 
@@ -250,6 +252,7 @@ function isQuiet() {
     !settings?.isBusy() &&
     !history?.isOpen() &&
     !history?.isBusy() &&
+    !help?.isOpen() &&
     // Without the wake word the window is the only way to talk to Joe.
     state.wake === 'ready' &&
     state.info.canListen
@@ -277,6 +280,7 @@ function showListening() {
   state.transcript = '';
   state.notice = '';
   state.caption = '';
+  help?.close();
   player.stop();
   state.speaking = false;
   render();
@@ -426,7 +430,8 @@ function renderCost(cost) {
 
 function handleEscape() {
   if (welcome.isOpen()) return;
-  if (history.isOpen()) history.escape();
+  if (help.isOpen()) help.close();
+  else if (history.isOpen()) history.escape();
   else if (settings.isOpen()) settings.escape();
   else if (state.listening) stopListening();
   else if (state.turnActive || state.speaking) {
@@ -546,6 +551,7 @@ function handleEvent(event) {
       renderApprovalHint();
       $('approval-label').textContent = `${state.info.assistantName} wants to run`;
       settings?.close();
+      help?.close();
       $('approval-reason').textContent = event.reason || 'A command needs your permission.';
       $('approval-command').textContent = event.command;
       $('approval-meta').textContent = `${event.shell} · ${event.cwd}`;
@@ -653,7 +659,13 @@ async function init() {
     },
   });
   history = createHistory({ joe, name: () => state.info.assistantName, toast, onChange: render });
+  help = createHelp({ name: () => state.info.assistantName });
+  $('help-button').addEventListener('click', () => {
+    if (help.isOpen()) help.close();
+    else if (!welcome.isOpen() && !state.approval && !settings.isOpen() && !history.isOpen()) help.open();
+  });
   $('gear').addEventListener('click', () => {
+    help.close();
     history.close();
     if (settings.isOpen()) settings.close();
     else if (!welcome.isOpen() && !state.approval) settings.open();
@@ -661,6 +673,7 @@ async function init() {
   $('history-button').addEventListener('click', () => {
     if (history.isOpen()) history.close();
     else if (!state.approval && !state.listening && !welcome.isOpen()) {
+      help.close();
       settings.close();
       history.open();
     }

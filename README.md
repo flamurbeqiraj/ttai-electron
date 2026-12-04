@@ -6,7 +6,17 @@ On first start the assistant asks **"What do you want to call me?"**. From then 
 
 Say **"Hey Joe"**, ask for something, and Joe answers out loud while the whole window is free for a visual: a table, a chart, a picture, the output of a command. Joe can run commands on your PC, but every command is shown first and only runs after you press **Enter**.
 
+The project is called **TTAI**, the initials of **T**alk **T**o **AI**.
+
 This is a community project: issues and pull requests are welcome, see [Contributing](#contributing).
+
+## Download
+
+**[Download TTAI-Setup.exe](https://github.com/flamurbeqiraj/ttai-electron/releases/latest/download/TTAI-Setup.exe)** for Windows 10/11, or read how it works on the [website](https://flamurbeqiraj.github.io/ttai-electron/).
+
+The installer is not code-signed, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**. It installs for your user only and adds **TTAI** to the Start menu. The installed app needs a microphone and an OpenAI API key (or a local model server); MongoDB is optional, see Requirements. Node.js is only needed to run from source, as described below.
+
+Inside the app, the **?** in the top-left corner opens a short guide to how it works.
 
 ## Requirements
 
@@ -88,7 +98,10 @@ Joe lives in the system tray. Closing the window only hides it; the wake word ke
 
 ```powershell
 npm run build      # creates dist\Joe-win32-x64\Joe.exe
+npm run installer  # creates dist\installer\TTAI-Setup.exe (builds into dist\stage first, so a running Joe is not in the way)
 ```
+
+The website is the `docs` folder, served by GitHub Pages.
 
 The built app registers itself to start with Windows (hidden in the tray) the first time it runs; the tray checkbox turns that off. Quit Joe from the tray before rebuilding. If you move the `dist` folder, toggle the checkbox once so the startup entry points at the new location.
 

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="76" height="56" viewBox="0 0 76 56">
+  <rect x="2" y="7" width="72" height="46" rx="11" fill="#070912" stroke="#3a4160" stroke-width="1.5"/>
+  <rect x="2" y="2" width="72" height="46" rx="11" fill="#0c1020" stroke="#9aa3c4" stroke-width="1.5">
+    <animate attributeName="stroke-opacity" values="1;0.35;1" dur="1.8s" begin="0.9s" repeatCount="indefinite"/>
+  </rect>
+  <text x="38" y="30.5" fill="#cdd5f2" font-family="Segoe UI, system-ui, sans-serif" font-size="15" letter-spacing="1.2" text-anchor="middle">Esc</text>
+</svg>

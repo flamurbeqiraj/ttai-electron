@@ -57,6 +57,13 @@
         <path d="M12 7.5V12l3 2" />
       </svg>
     </button>
+    <button id="help-button" aria-label="How it works" title="How it works">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8.6" />
+        <path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.9" />
+        <path d="M12 16.6v.1" />
+      </svg>
+    </button>
     <div id="flags"></div>
     <div id="cost"></div>
 
@@ -136,6 +143,47 @@
       <div id="model-menu" hidden>
         <input id="model-search" type="text" placeholder="search models…" autocomplete="off" spellcheck="false" aria-label="Search models" />
         <div id="model-list" role="listbox"></div>
+      </div>
+    </section>
+
+    <!-- How it works. Every <b data-name> is filled with the assistant's name. -->
+    <section id="help" hidden>
+      <div class="card help-card">
+        <header>
+          <span class="label">How it works</span>
+          <span class="help-ttai"><b>TTAI</b> = <b>T</b>alk <b>T</b>o <b>AI</b></span>
+          <div class="key" id="help-close" role="button"><img src="/assets/ui/key-esc.svg" alt="Escape key" /><span>close</span></div>
+        </header>
+        <div id="help-body">
+          <p class="help-lead">You talk, <b data-name></b> answers out loud, and this window shows whatever helps: a table, a chart, a picture, the output of a command.</p>
+          <ol class="help-steps">
+            <li>
+              <h2>Wake</h2>
+              <p>Say <q>Hey <b data-name></b></q> and then what you want. Or click the orb. The wake word is heard on your PC; nothing is sent anywhere before it.</p>
+            </li>
+            <li>
+              <h2>Ask</h2>
+              <p>Your words appear as you speak. A short pause ends the request. <q>Hey <b data-name></b>, never mind</q> drops it.</p>
+            </li>
+            <li>
+              <h2>Answer</h2>
+              <p><b data-name></b> speaks the answer. When there is something to show, it fills the window and the orb moves to the corner. <b>Save</b> keeps it as a file.</p>
+            </li>
+            <li>
+              <h2>Commands</h2>
+              <p><b data-name></b> can run commands on this PC, but shows each one first. <b>Enter</b> allows it, <b>Esc</b> denies it. Or say <q><b data-name></b>, confirm</q> or <q><b data-name></b>, cancel</q>.</p>
+            </li>
+            <li>
+              <h2>Memory</h2>
+              <p>Ask <b data-name></b> to remember or forget something. The clock (top left) shows past conversations; the gear holds the name, the models and the memories. Both first ask Windows to confirm it is you.</p>
+            </li>
+            <li>
+              <h2>Tray</h2>
+              <p>Closing the window only hides it; the wake word keeps working and brings it back. To really quit, right-click the tray icon.</p>
+            </li>
+          </ol>
+          <p class="help-foot"><b>Esc</b> stops listening, thinking or speaking. Say <q>Hey <b data-name></b></q> while it talks to interrupt.</p>
+        </div>
       </div>
     </section>
 

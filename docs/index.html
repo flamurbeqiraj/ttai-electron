@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TTAI - Talk To AI</title>
+    <meta name="description" content="TTAI means Talk To AI: a voice-first desktop assistant for Windows that you name yourself. Say its name, ask, and it answers out loud." />
+    <meta name="theme-color" content="#04050a" />
+    <link rel="icon" href="icon.png" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <div class="backdrop"></div>
+
+    <nav class="top">
+      <a class="mark" href="#top"><img src="icon.png" alt="" width="26" height="26" /><span>TTAI</span></a>
+      <div class="links">
+        <a href="#how">How it works</a>
+        <a href="#install">Install</a>
+        <a href="#using">Using it</a>
+        <a href="https://github.com/flamurbeqiraj/ttai-electron">GitHub</a>
+      </div>
+    </nav>
+
+    <header class="hero" id="top">
+      <div class="pitch">
+        <span class="label">TTAI &middot; for Windows</span>
+        <h1><b>T</b>alk <b>T</b>o <b>AI</b></h1>
+        <p class="lede">A voice assistant for your desktop that you name yourself. Say <q>Hey <span data-name>Nova</span></q>, ask for something, and it answers out loud while the window shows what helps: a table, a chart, a picture, the output of a command.</p>
+        <div class="cta">
+          <a class="download" href="https://github.com/flamurbeqiraj/ttai-electron/releases/latest/download/TTAI-Setup.exe">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" /></svg>
+            Download for Windows
+          </a>
+          <a class="ghost" href="#install">How to install</a>
+        </div>
+        <p class="meta">Version 1.1.0 &middot; Windows 10 and 11 &middot; free and open source (MIT)</p>
+      </div>
+
+      <!-- A small copy of the app window. The orb is the app's own drawing code. -->
+      <figure class="window" aria-label="A demonstration of the TTAI window">
+        <div class="strip">
+          <span class="dots" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3.2" /><circle cx="12" cy="12" r="8.6" stroke-dasharray="3 3.2" /></svg>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" /><path d="M3 4.5v4h4" /><path d="M12 7.5V12l3 2" /></svg>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="8.6" /><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.9" /><path d="M12 16.6v.1" /></svg>
+          </span>
+          <span id="demo-cost"></span>
+        </div>
+        <canvas id="orb" width="840" height="840"></canvas>
+        <div id="line" data-kind="hint"></div>
+        <div id="status"></div>
+        <div class="segmented" id="demo-modes" role="radiogroup" aria-label="What the orb shows">
+          <button type="button" role="radio" data-mode="auto" aria-checked="true">Demo</button>
+          <button type="button" role="radio" data-mode="idle" aria-checked="false">Idle</button>
+          <button type="button" role="radio" data-mode="listening" aria-checked="false">Listening</button>
+          <button type="button" role="radio" data-mode="thinking" aria-checked="false">Thinking</button>
+          <button type="button" role="radio" data-mode="speaking" aria-checked="false">Speaking</button>
+        </div>
+      </figure>
+    </header>
+
+    <main>
+      <section class="name-it">
+        <div class="card narrow">
+          <label class="label" for="name-input">Hello</label>
+          <h2>What do you want to call me?</h2>
+          <input id="name-input" class="field" type="text" placeholder="a name, like Nova" maxlength="30" autocomplete="off" spellcheck="false" />
+          <div class="status" id="name-status">This is the first thing the app asks. Try it: this page will use the name too.</div>
+        </div>
+        <div class="about">
+          <span class="label">The name</span>
+          <h2>TTAI is the app. The assistant is whoever you say it is.</h2>
+          <p><b>TTAI</b> are the initials of <b>T</b>alk <b>T</b>o <b>AI</b>, and that is all it is about: you talk, it listens, thinks, and talks back.</p>
+          <p>On first start it asks for a name. From then on that name is the wake word: call it Nova and you say <q>Hey Nova</q>, call it Max and you say <q>Hey Max</q>. You can change it any time in settings.</p>
+        </div>
+      </section>
+
+      <section id="how">
+        <span class="label">How it works</span>
+        <h2>From <q>Hey <span data-name>Nova</span></q> to an answer</h2>
+        <ol class="steps">
+          <li>
+            <h3>Wake</h3>
+            <p>Say <q>Hey <span data-name>Nova</span></q> and then what you want, or click the orb. The wake word is detected offline on your PC. No audio leaves the machine before it is heard.</p>
+          </li>
+          <li>
+            <h3>Ask</h3>
+            <p>Your words appear on screen as you speak. A short pause ends the request. <q>Hey <span data-name>Nova</span>, never mind</q> drops it, and nothing is sent to a model.</p>
+          </li>
+          <li>
+            <h3>Think</h3>
+            <p>A small model decides what the request needs: the web, its memory of you, both or neither. Then the main model writes the answer.</p>
+          </li>
+          <li>
+            <h3>Answer</h3>
+            <p><span data-name>Nova</span> speaks the answer. When there is something to show, it fills the window and the orb moves to the corner. A save button keeps it as a file.</p>
+          </li>
+          <li>
+            <h3>Commands</h3>
+            <p><span data-name>Nova</span> can run PowerShell commands on your PC, but each one is shown first and runs only after you press Enter.</p>
+          </li>
+          <li>
+            <h3>Memory</h3>
+            <p>Ask <span data-name>Nova</span> to remember, correct or forget things. You can read and edit everything it has kept in settings.</p>
+          </li>
+        </ol>
+
+        <div class="split">
+          <div class="card approval" aria-label="An example of the prompt shown before a command runs">
+            <div class="label"><span data-name>Nova</span> wants to run</div>
+            <p class="reason">To see what is using the most memory right now.</p>
+            <pre>Get-Process | Sort-Object WorkingSet -Descending | Select-Object -First 5</pre>
+            <div class="meta small">powershell &middot; C:\Users\you</div>
+            <div class="keys">
+              <div class="key"><img src="key-enter.svg" alt="Enter key" /><span>allow</span></div>
+              <div class="key"><img src="key-esc.svg" alt="Escape key" /><span>deny</span></div>
+            </div>
+            <div class="voice">or say &ldquo;<span data-name>Nova</span>, confirm&rdquo; or &ldquo;<span data-name>Nova</span>, cancel&rdquo;</div>
+          </div>
+          <div class="about">
+            <span class="label">You stay in charge</span>
+            <h2>Nothing runs until you say so</h2>
+            <p>When <span data-name>Nova</span> wants to run a command, the window comes to the front with the reason and the exact command. <b>Enter</b> allows it, <b>Esc</b> denies it. You can also answer out loud.</p>
+            <ul>
+              <li>The decision is read from the real keyboard, never from the page.</li>
+              <li>The prompt ignores keys for the first moment, so a keystroke meant for another window cannot approve it.</li>
+              <li>Settings and history open only after Windows has confirmed it is you (Windows Hello or your password).</li>
+              <li>Your API key is stored encrypted with Windows data protection.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="install">
+        <span class="label">Install</span>
+        <h2>Up and talking in five steps</h2>
+        <ol class="install">
+          <li>
+            <h3>Download the installer</h3>
+            <p><a href="https://github.com/flamurbeqiraj/ttai-electron/releases/latest/download/TTAI-Setup.exe">TTAI-Setup.exe</a> (about 160 MB). It includes the offline wake-word model, so there is nothing else to fetch.</p>
+          </li>
+          <li>
+            <h3>Run it</h3>
+            <p>The installer is not code-signed, so Windows SmartScreen may say it protected your PC. Choose <b>More info</b>, then <b>Run anyway</b>. It installs for your user only (no administrator rights) and adds <b>TTAI</b> to the Start menu.</p>
+          </li>
+          <li>
+            <h3>Give it a name</h3>
+            <p>The first screen asks <q>What do you want to call me?</q>. Type one to three English words or a common name and press Enter.</p>
+          </li>
+          <li>
+            <h3>Add your OpenAI key</h3>
+            <p>Settings open next. Paste an OpenAI API key (<code>sk-&hellip;</code>) and press Enter. Or switch <b>Models run on</b> to Ollama or LM Studio to run the models on your own PC.</p>
+          </li>
+          <li>
+            <h3>Say <q>Hey <span data-name>Nova</span></q></h3>
+            <p>Allow the microphone if Windows asks. The app then lives in the system tray and starts with Windows; the wake word brings the window back.</p>
+          </li>
+        </ol>
+
+        <div class="needs">
+          <div>
+            <h3>You need</h3>
+            <ul>
+              <li>Windows 10 or 11 (64-bit)</li>
+              <li>A microphone</li>
+              <li>An <a href="https://platform.openai.com/api-keys">OpenAI API key</a>, or a local model server (<a href="https://ollama.com">Ollama</a> or <a href="https://lmstudio.ai">LM Studio</a>)</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Optional: memory and history</h3>
+            <p>Conversations and memories are kept in a <a href="https://www.mongodb.com/try/download/community">MongoDB</a> running on your own PC. Without it everything still works, but the assistant forgets when it is closed and the window shows <code>memory offline</code>.</p>
+          </div>
+          <div>
+            <h3>What it costs</h3>
+            <p>The app is free. With OpenAI you pay for what your key uses; the line at the top of the window shows what the last request cost. Local models are free.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="using">
+        <span class="label">Using it</span>
+        <h2>Everything you can say and press</h2>
+        <div class="table">
+          <table>
+            <thead>
+              <tr><th>You</th><th>What happens</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Say <q>Hey <span data-name>Nova</span>, &hellip;</q></td><td>It listens. Your words appear as you speak; a short pause ends the request.</td></tr>
+              <tr><td>Say <q>Hey <span data-name>Nova</span>, never mind</q></td><td>The request is dropped. Nothing is sent to a model.</td></tr>
+              <tr><td>Click the orb</td><td>Starts listening without the wake word.</td></tr>
+              <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd> on a command prompt</td><td>Allow or deny the command.</td></tr>
+              <tr><td>Say <q><span data-name>Nova</span>, confirm</q> / <q><span data-name>Nova</span>, cancel</q></td><td>The same, without the keyboard.</td></tr>
+              <tr><td><kbd>Esc</kbd> any other time</td><td>Stops listening, thinking or speaking.</td></tr>
+              <tr><td>Say <q>Hey <span data-name>Nova</span></q> while it talks</td><td>Interrupts and listens again.</td></tr>
+              <tr><td>Say <q>save it to the desktop</q></td><td>Saves the page or picture on screen as a file.</td></tr>
+              <tr><td>The <b>?</b> in the top-left corner</td><td>Opens this guide inside the app.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">The orb shows what is going on: a quiet ring when idle, your voice while listening, a colour swirl while thinking, and a spectrum of its voice while speaking. Try the buttons under the orb at the top of this page.</p>
+      </section>
+    </main>
+
+    <footer>
+      <a class="download" href="https://github.com/flamurbeqiraj/ttai-electron/releases/latest/download/TTAI-Setup.exe">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" /></svg>
+        Download TTAI for Windows
+      </a>
+      <p>
+        <a href="https://github.com/flamurbeqiraj/ttai-electron">Source on GitHub</a> &middot;
+        <a href="https://github.com/flamurbeqiraj/ttai-electron/releases">All releases</a> &middot;
+        <a href="https://github.com/flamurbeqiraj/ttai-electron/issues">Report a problem</a> &middot;
+        <a href="https://github.com/flamurbeqiraj/ttai-electron/blob/main/LICENSE">MIT license</a>
+      </p>
+      <p class="fine">A community project. What you say after the wake word is sent to OpenAI, or to your local server for the tasks it runs.</p>
+    </footer>
+
+    <script type="module" src="site.js"></script>
+  </body>
+</html>
