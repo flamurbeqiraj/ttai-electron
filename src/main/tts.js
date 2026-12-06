@@ -2,6 +2,8 @@
 const WebSocket = require('ws');
 const { realtimeUrl } = require('./stt');
 const { LocalVoiceSession } = require('./local-speech');
+const { BuiltinVoiceSession } = require('./builtin-voice');
+const { builtinVoice } = require('./providers');
 
 const CONNECT_TIMEOUT_MS = 10000;
 const RESPONSE_TIMEOUT_MS = 90000;
@@ -136,9 +138,10 @@ class VoiceSession {
   }
 }
 
-/** A realtime voice on OpenAI, or a whole-recording voice on a local server. */
+/** A realtime voice on OpenAI; locally the app's own voice, or a whole-recording voice on the local server. */
 function createVoice(options) {
-  const session = options.local ? new LocalVoiceSession(options) : new VoiceSession(options);
+  const voice = options.local ? builtinVoice(options.model) : null;
+  const session = voice ? new BuiltinVoiceSession({ engine: options.engine, voice }) : options.local ? new LocalVoiceSession(options) : new VoiceSession(options);
   session.meta = { model: options.model, local: Boolean(options.local) };
   return session;
 }
@@ -167,8 +170,9 @@ class Speaker {
     if (this.warm && !this.warm.closed) return;
     try {
       const options = this.getOptions();
-      // Only a realtime connection is worth opening early.
+      // A realtime connection is worth opening early, and the built-in voice worth loading; a local server has nothing to prepare.
       this.warm = options.local ? null : createVoice(options);
+      if (options.local && builtinVoice(options.model)) options.engine.warm();
     } catch {
       this.warm = null;
     }

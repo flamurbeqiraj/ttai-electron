@@ -25,7 +25,23 @@ const MODEL = path.join(ROOT, 'assets', 'models', 'vosk-model-small-en-us-0.15.t
     // Plain files, the same layout the app is developed and tested with.
     asar: false,
     icon: path.join(ROOT, 'assets', 'icon.ico'),
-    ignore: [/^\/dist($|\/)/, /^\/test($|\/)/, /^\/docs($|\/)/, /^\/scripts($|\/)/, /^\/\.claude($|\/)/, /^\/\.git($|\/)/, /\.download$/],
+    ignore: [
+      /^\/dist($|\/)/,
+      /^\/test($|\/)/,
+      /^\/docs($|\/)/,
+      /^\/scripts($|\/)/,
+      /^\/\.claude($|\/)/,
+      /^\/\.git($|\/)/,
+      /\.download$/,
+      // The built-in voice runs on onnxruntime-node for Windows x64. Its other platforms, the
+      // browser runtime and the browser builds of transformers.js are never loaded (about 300 MB).
+      /^\/node_modules\/onnxruntime-web($|\/)/,
+      /^\/node_modules\/onnxruntime-node\/bin\/napi-v\d+\/(darwin|linux)($|\/)/,
+      /^\/node_modules\/onnxruntime-node\/bin\/napi-v\d+\/win32\/arm64($|\/)/,
+      /^\/node_modules\/@huggingface\/transformers\/(src|types)($|\/)/,
+      /^\/node_modules\/@huggingface\/transformers\/dist\/(?!transformers\.node\.(cjs|mjs)$).+/,
+      /^\/node_modules\/kokoro-js\/dist\/kokoro\.web\.js$/,
+    ],
   });
   console.log(`[build] ${path.join(out, 'Joe.exe')}`);
 })().catch((error) => {

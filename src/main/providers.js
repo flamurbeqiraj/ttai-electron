@@ -21,9 +21,29 @@ const OPENAI_MODELS = {
   image: 'gpt-image-2.6-flare',
 };
 
+// The voice that runs inside the app (Kokoro, see builtin-voice.js), so speaking
+// needs no speech API on the local server. Written like a model with a tag:
+// "kokoro:<voice>". Offered with every local server.
+const BUILTIN_VOICE_DEFAULT = 'af_heart';
+const BUILTIN_VOICES = [
+  { id: 'kokoro:af_heart', note: 'built in · American, female', builtin: true },
+  { id: 'kokoro:af_bella', note: 'built in · American, female', builtin: true },
+  { id: 'kokoro:am_michael', note: 'built in · American, male', builtin: true },
+  { id: 'kokoro:am_fenrir', note: 'built in · American, male', builtin: true },
+  { id: 'kokoro:bf_emma', note: 'built in · British, female', builtin: true },
+  { id: 'kokoro:bm_george', note: 'built in · British, male', builtin: true },
+];
+
+/** The built-in voice a model name stands for ("kokoro:bf_emma" -> "bf_emma"), or null when it names a server's model. */
+function builtinVoice(model) {
+  const match = /^kokoro(?::([a-z]{2}_[a-z]+))?$/.exec(String(model || '').trim().toLowerCase());
+  return match ? match[1] || BUILTIN_VOICE_DEFAULT : null;
+}
+
 /**
- * `roles` are the tasks a local server can serve itself; every other task
- * keeps using OpenAI. `suggested` lists good models per task, best first.
+ * `roles` are the tasks that stay on this PC with a local server (the voice is
+ * the app's own); every other task keeps using OpenAI. `suggested` lists good
+ * models per task, best first.
  */
 const PROVIDERS = {
   openai: { id: 'openai', label: 'OpenAI', local: false, roles: ROLE_IDS },
@@ -52,7 +72,8 @@ const PROVIDERS = {
         { id: 'lfm3-audio', note: 'audio input · 2B' },
         { id: 'gemma4:e4b', note: 'audio input' },
       ],
-      tts: [{ id: 'phonon', note: 'English voice' }],
+      // Ollama's own speech model needs its MLX runtime, which only exists on Apple Silicon Macs.
+      tts: [...BUILTIN_VOICES, { id: 'phonon', note: 'Apple Silicon Macs only' }],
       embedding: [
         { id: 'nomic-embed-text', note: 'small, most used' },
         { id: 'embeddinggemma-2', note: 'newest, multilingual' },
@@ -67,7 +88,7 @@ const PROVIDERS = {
     label: 'LM Studio',
     local: true,
     baseUrl: 'http://127.0.0.1:1234/v1',
-    roles: ['main', 'router', 'embedding'],
+    roles: ['main', 'router', 'tts', 'embedding'],
     pull: (id) => `lms get ${id}`,
     suggested: {
       main: [
@@ -81,6 +102,7 @@ const PROVIDERS = {
         { id: 'ibm/granite-4.1-3b', note: 'small, reliable JSON' },
         { id: 'google/gemma-3-4b', note: 'small and fast' },
       ],
+      tts: BUILTIN_VOICES,
       embedding: [{ id: 'text-embedding-nomic-embed-text-v1.5', note: 'small, most used' }],
     },
   },
@@ -159,9 +181,10 @@ function openaiSuggestions(role, sorted, fallback) {
  * @param {string} role
  * @param {{ id: string, created?: number }[]} models  what the server lists (empty when unreachable)
  * @param {string} fallback  the built-in default for this task
+ * @param {boolean} [voiceReady]  whether the built-in voice has been downloaded
  * @returns {{ suggested: object[], all: object[] }}
  */
-function buildOptions(provider, role, models, fallback) {
+function buildOptions(provider, role, models, fallback, voiceReady = false) {
   const sorted = [...(models || [])].sort(byRelease);
   const all = sorted.map((model) => ({ id: model.id, note: '', installed: true, date: releaseDate(model.created) }));
   if (provider === 'openai') return { suggested: openaiSuggestions(role, sorted, fallback), all };
@@ -169,6 +192,11 @@ function buildOptions(provider, role, models, fallback) {
   const spec = PROVIDERS[provider];
   const ids = sorted.map((model) => model.id);
   const suggested = (spec.suggested[role] || []).map((entry) => {
+    if (entry.builtin) {
+      return voiceReady
+        ? { id: entry.id, note: entry.note, installed: true, date: '' }
+        : { id: entry.id, note: `${entry.note} · downloads when chosen (90 MB)`, installed: false, date: '' };
+    }
     const found = installedId(provider, entry.id, ids);
     return found
       ? { id: found, note: entry.note, installed: true, date: '' }
@@ -177,4 +205,4 @@ function buildOptions(provider, role, models, fallback) {
   return { suggested, all };
 }
 
-module.exports = { ROLES, ROLE_IDS, PROVIDERS, OPENAI_MODELS, LOCAL_DEFAULTS, buildOptions, openaiKind, byRelease, installedId };
+module.exports = { ROLES, ROLE_IDS, PROVIDERS, OPENAI_MODELS, LOCAL_DEFAULTS, buildOptions, openaiKind, byRelease, installedId, builtinVoice };

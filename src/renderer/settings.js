@@ -375,7 +375,9 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
 
   function rowFlag(row) {
     if (!row.missing) return '';
-    return row.provider === 'openai' ? 'unavailable' : 'not downloaded';
+    if (row.provider === 'openai') return 'unavailable';
+    // The built-in voice fetches itself; a server's model is fetched by hand.
+    return row.role === 'tts' && row.value.startsWith('kokoro') ? 'downloads on first use' : 'not downloaded';
   }
 
   function renderRows() {
@@ -515,7 +517,9 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
     const next = await joe.setModel({ provider: row.provider, role: row.role, model: option.id });
     apply(next);
     if (next?.error) return;
-    toast(option.pull ? `not downloaded · run: ${option.pull}` : `${row.label.toLowerCase()} model changed`);
+    // A built-in voice that is not on this PC yet is fetched now; its progress shows as it comes in.
+    if (option.installed === false && !option.pull && row.role === 'tts' && option.id.startsWith('kokoro')) toast('downloading the voice (90 MB)…');
+    else toast(option.pull ? `not downloaded · run: ${option.pull}` : `${row.label.toLowerCase()} model changed`);
   }
 
   // --- wiring ----------------------------------------------------------------
@@ -640,6 +644,10 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
     open: show,
     close,
     isOpen: () => open,
+    /** Reads the models again, e.g. after the built-in voice was downloaded. */
+    refresh() {
+      if (open) load(false);
+    },
     /** True while the Windows prompt is up. */
     isBusy: () => unlocking,
     /** Esc closes the dropdown or leaves a memory being edited first, then the panel. */

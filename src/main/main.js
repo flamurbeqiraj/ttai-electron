@@ -7,9 +7,11 @@ const { app, BrowserWindow, ipcMain, protocol, session, Menu, Tray, nativeImage,
 const OpenAI = require('openai');
 
 const { Config, DEFAULTS } = require('./config');
-const { ROLES, PROVIDERS, buildOptions, installedId } = require('./providers');
+const { ROLES, PROVIDERS, buildOptions, installedId, builtinVoice } = require('./providers');
 const { verifyUser } = require('./verify');
 const { LocalSttSession } = require('./local-speech');
+const { BuiltinVoice } = require('./builtin-voice');
+const { Updater, repoOf } = require('./updater');
 const { Store } = require('./db');
 const { Memory } = require('./memory');
 const { Brain, SAVE_FOLDERS } = require('./brain');
@@ -30,6 +32,11 @@ const ASSETS_DIR = path.join(ROOT, 'assets');
 const VOSK_SCRIPT = path.join(ROOT, 'node_modules', 'vosk-browser', 'dist', 'vosk.js');
 const WAKE_MODEL = 'models/vosk-model-small-en-us-0.15.tar.gz';
 const APP_ORIGIN = 'app://joe';
+const PACKAGE = require(path.join(ROOT, 'package.json'));
+
+// A new version is looked for shortly after the start and then twice a day.
+const UPDATE_FIRST_CHECK_MS = 20_000;
+const UPDATE_CHECK_EVERY_MS = 12 * 60 * 60_000;
 
 // A command can only be allowed this long after it appeared, so a key that was
 // already on its way down when the window took focus cannot approve anything.
@@ -110,6 +117,9 @@ let media = null;
 // The page or picture on the display right now, so it can be saved as a file: { type, title, ts, html | data }.
 let currentVisual = null;
 let vocabulary = null;
+// The voice that runs inside the app, used when the models run on a local server.
+let voiceEngine = null;
+let updater = null;
 const MEMORY_MAX_LENGTH = 2000;
 
 function send(type, payload = {}) {
@@ -208,22 +218,32 @@ async function settingsPayload(refresh = false) {
     roles: targets.map(({ role, target }) => {
       const ids = lists[target.provider].models.map((model) => model.id);
       const fallback = target.local ? DEFAULTS.local[target.provider].models[role.id] : DEFAULTS.models[role.id];
+      // The app's own voice, which needs no server.
+      const builtin = Boolean(target.local && role.id === 'tts' && builtinVoice(target.model));
       return {
         role: role.id,
         label: role.label,
         hint: role.hint,
         provider: target.provider,
-        providerLabel: PROVIDERS[target.provider].label,
+        providerLabel: builtin ? 'Built in' : PROVIDERS[target.provider].label,
         // The chosen local server cannot do this task, so it stays on OpenAI.
         borrowed: target.provider !== active,
         value: target.model,
         // Set when the server is reachable and does not have the chosen model.
-        missing: lists[target.provider].online && !(target.local ? installedId(target.provider, target.model, ids) : ids.includes(target.model)),
+        missing: builtin
+          ? !voiceEngine.ready()
+          : lists[target.provider].online && !(target.local ? installedId(target.provider, target.model, ids) : ids.includes(target.model)),
         allTitle: target.local ? 'Downloaded' : 'All models',
-        ...buildOptions(target.provider, role.id, lists[target.provider].models, fallback),
+        ...buildOptions(target.provider, role.id, lists[target.provider].models, fallback, voiceEngine.ready()),
       };
     }),
   };
+}
+
+/** Fetches the built-in voice when it is the chosen one and not on this PC yet; the window hears how it goes. */
+function prepareVoice() {
+  const target = config.resolve('tts');
+  if (target.local && builtinVoice(target.model)) voiceEngine.prepare().catch((error) => console.warn(`[voice] ${error.message}`));
 }
 
 /** Listening needs somewhere to send the audio: a local server or an OpenAI key. */
@@ -341,6 +361,13 @@ function refreshTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: `Open ${name}`, click: openWindow },
+      {
+        label: updater.state.status === 'available' ? `Update to ${updater.state.latest}…` : 'Check for updates…',
+        click: () => {
+          openWindow();
+          send('update:open');
+        },
+      },
       {
         label: 'Start with Windows',
         type: 'checkbox',
@@ -931,6 +958,7 @@ function registerIpc() {
     // Whatever was being heard or said belonged to the previous provider.
     closeStt();
     speaker.stop();
+    prepareVoice();
     return settingsPayload();
   });
 
@@ -944,7 +972,18 @@ function registerIpc() {
     } catch (error) {
       return { ...(await settingsPayload()), error: error.message };
     }
+    if (change.role === 'tts') prepareVoice();
     return settingsPayload();
+  });
+
+  // --- updates: the newest release on GitHub, installed at the press of a button ---
+  ipcMain.handle('update:state', (event) => (trusted(event) ? updater.state : null));
+  ipcMain.handle('update:check', (event) => (trusted(event) ? updater.check() : null));
+  ipcMain.handle('update:install', (event) => {
+    if (!trusted(event)) return null;
+    // Not in the middle of a command that waits for an answer.
+    if (approval) return { ...updater.state, message: 'Answer the command prompt first.' };
+    return updater.install();
   });
 
   // Three ways to listen:
@@ -1054,6 +1093,20 @@ async function start() {
   await config.load();
   setupSession = !config.named();
   media = new Media(path.join(app.getPath('userData'), 'media'));
+  voiceEngine = new BuiltinVoice({ dir: path.join(app.getPath('userData'), 'voice'), onDownload: (state) => send('voice:download', state) });
+  updater = new Updater({
+    current: app.getVersion(),
+    repo: repoOf(PACKAGE.repository?.url),
+    assetName: PACKAGE.build?.nsis?.artifactName || 'TTAI-Setup.exe',
+    dir: path.join(app.getPath('temp'), 'ttai-update'),
+    // Only the installed Windows app can be replaced by the installer.
+    blocked: !app.isPackaged ? 'This copy runs from source: update it with git pull.' : process.platform !== 'win32' ? 'Updates from inside the app are for Windows only.' : '',
+    onChange: (state) => {
+      send('update:state', state);
+      if (tray) refreshTray();
+    },
+    quit: () => app.quit(),
+  });
 
   pricing = readPricing(path.join(ASSETS_DIR, 'pricing.json'), config.values.pricing);
   store = new Store(
@@ -1076,7 +1129,7 @@ async function start() {
   speaker = new Speaker(
     () => {
       const target = endpoint('tts');
-      return { local: target.local, apiKey: target.apiKey, apiBaseUrl: target.baseURL, baseURL: target.baseURL, model: target.model, voice: config.values.voice };
+      return { local: target.local, apiKey: target.apiKey, apiBaseUrl: target.baseURL, baseURL: target.baseURL, model: target.model, voice: config.values.voice, engine: voiceEngine };
     },
     (type, payload) => send(type, payload),
     // Speaking continues after the turn has ended; it still belongs to that request.
@@ -1099,6 +1152,12 @@ async function start() {
   createTray();
   initAutostart();
   store.db();
+  // The voice may have been chosen before it could be downloaded (no connection, app closed).
+  prepareVoice();
+  if (config.values.updateCheck !== false) {
+    setTimeout(() => updater.check(), UPDATE_FIRST_CHECK_MS).unref();
+    setInterval(() => !['downloading', 'installing'].includes(updater.state.status) && updater.check(), UPDATE_CHECK_EVERY_MS).unref();
+  }
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -1112,6 +1171,7 @@ if (!app.requestSingleInstanceLock()) {
     closeStt();
     speaker?.stop();
     focuser.dispose();
+    voiceEngine?.dispose();
     store?.close();
   });
   app.whenReady().then(start);

@@ -6,6 +6,7 @@ import { createSettings, wakeWords } from './settings.js';
 import { createWelcome } from './welcome.js';
 import { createHistory } from './history.js';
 import { createHelp } from './help.js';
+import { createUpdate } from './update.js';
 
 const joe = window.joe;
 const $ = (id) => document.getElementById(id);
@@ -79,6 +80,7 @@ let settings = null;
 let history = null;
 let welcome = null;
 let help = null;
+let update = null;
 // When there was last something going on, or the user last touched the window.
 let quietSince = performance.now();
 
@@ -253,6 +255,8 @@ function isQuiet() {
     !history?.isOpen() &&
     !history?.isBusy() &&
     !help?.isOpen() &&
+    !update?.isOpen() &&
+    !update?.isBusy() &&
     // Without the wake word the window is the only way to talk to Joe.
     state.wake === 'ready' &&
     state.info.canListen
@@ -281,6 +285,7 @@ function showListening() {
   state.notice = '';
   state.caption = '';
   help?.close();
+  update?.close();
   player.stop();
   state.speaking = false;
   render();
@@ -431,6 +436,7 @@ function renderCost(cost) {
 function handleEscape() {
   if (welcome.isOpen()) return;
   if (help.isOpen()) help.close();
+  else if (update.isOpen()) update.close();
   else if (history.isOpen()) history.escape();
   else if (settings.isOpen()) settings.escape();
   else if (state.listening) stopListening();
@@ -552,6 +558,7 @@ function handleEvent(event) {
       $('approval-label').textContent = `${state.info.assistantName} wants to run`;
       settings?.close();
       help?.close();
+      update?.close();
       $('approval-reason').textContent = event.reason || 'A command needs your permission.';
       $('approval-command').textContent = event.command;
       $('approval-meta').textContent = `${event.shell} · ${event.cwd}`;
@@ -610,6 +617,24 @@ function handleEvent(event) {
       state.speaking = false;
       break;
 
+    case 'update:state':
+      update?.apply(event);
+      break;
+    case 'update:open':
+      // From the tray menu.
+      if (update && !update.isOpen() && !welcome.isOpen() && !state.approval && !settings.isOpen() && !history.isOpen()) {
+        help.close();
+        update.open();
+      }
+      break;
+    case 'voice:download':
+      // The built-in voice is fetched once, when it is first chosen.
+      if (event.error) toast(event.error.slice(0, 110));
+      else if (event.done) toast('the voice is downloaded and ready');
+      else toast(`downloading the voice · ${event.percent} %`);
+      if (event.done || event.error) settings?.refresh();
+      break;
+
     case 'db:status':
       if (state.info) state.info.dbOnline = event.online;
       break;
@@ -660,12 +685,24 @@ async function init() {
   });
   history = createHistory({ joe, name: () => state.info.assistantName, toast, onChange: render });
   help = createHelp({ name: () => state.info.assistantName });
+  update = createUpdate({ joe, name: () => state.info.assistantName, onChange: render });
   $('help-button').addEventListener('click', () => {
     if (help.isOpen()) help.close();
-    else if (!welcome.isOpen() && !state.approval && !settings.isOpen() && !history.isOpen()) help.open();
+    else if (!welcome.isOpen() && !state.approval && !settings.isOpen() && !history.isOpen()) {
+      update.close();
+      help.open();
+    }
+  });
+  $('update-button').addEventListener('click', () => {
+    if (update.isOpen()) update.close();
+    else if (!welcome.isOpen() && !state.approval && !settings.isOpen() && !history.isOpen()) {
+      help.close();
+      update.open();
+    }
   });
   $('gear').addEventListener('click', () => {
     help.close();
+    update.close();
     history.close();
     if (settings.isOpen()) settings.close();
     else if (!welcome.isOpen() && !state.approval) settings.open();
@@ -674,6 +711,7 @@ async function init() {
     if (history.isOpen()) history.close();
     else if (!state.approval && !state.listening && !welcome.isOpen()) {
       help.close();
+      update.close();
       settings.close();
       history.open();
     }

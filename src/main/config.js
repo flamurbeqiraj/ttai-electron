@@ -26,6 +26,8 @@ const DEFAULTS = {
   idleHideSec: 10,
   // A command prompt can also be answered out loud ("Joe, confirm" / "Joe, cancel").
   voiceApproval: true,
+  // Whether GitHub is asked for a newer version after the start and twice a day. The update button works either way.
+  updateCheck: true,
   // Overrides for the price table in assets/pricing.json: { models: { "<id>": { input, output, ... } } }.
   pricing: {},
   apiBaseUrl: 'https://api.openai.com/v1',

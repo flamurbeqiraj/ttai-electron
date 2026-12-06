@@ -106,9 +106,11 @@ async function main() {
   if (!mongo) console.warn('[e2e] MongoDB is not available - storage checks are skipped');
   const dbName = `joe_e2e_${Date.now()}`;
   fs.mkdirSync(path.join(dir, 'user'), { recursive: true });
+  // The voice is a model on the mock server, not the built-in one (which would download 90 MB),
+  // and GitHub is not asked for a newer version: the test stays on this PC.
   fs.writeFileSync(
     path.join(dir, 'user', 'config.json'),
-    JSON.stringify({ apiBaseUrl: `http://127.0.0.1:${mock.port}/v1`, local: { ollama: { baseUrl: `http://127.0.0.1:${local.port}/v1` } }, mongoUri: mongo ? mongo.uri : 'mongodb://127.0.0.1:9', mongoDb: dbName, idleHideSec: 0 }),
+    JSON.stringify({ apiBaseUrl: `http://127.0.0.1:${mock.port}/v1`, local: { ollama: { baseUrl: `http://127.0.0.1:${local.port}/v1`, models: { tts: 'phonon' } }, lmstudio: { models: { tts: 'server-voice' } } }, updateCheck: false, mongoUri: mongo ? mongo.uri : 'mongodb://127.0.0.1:9', mongoDb: dbName, idleHideSec: 0 }),
   );
 
   const env = { ...process.env, JOE_E2E_DIR: dir, JOE_E2E_WAV: wav, JOE_E2E_KEY: mock.key, JOE_E2E_API: `http://127.0.0.1:${mock.port}/v1` };

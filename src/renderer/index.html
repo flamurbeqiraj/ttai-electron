@@ -64,6 +64,12 @@
         <path d="M12 16.6v.1" />
       </svg>
     </button>
+    <button id="update-button" aria-label="Updates" title="Updates">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8.6" />
+        <path d="M12 16V8.4m0 0L8.8 11.6M12 8.4l3.2 3.2" />
+      </svg>
+    </button>
     <div id="flags"></div>
     <div id="cost"></div>
 
@@ -179,11 +185,25 @@
             </li>
             <li>
               <h2>Tray</h2>
-              <p>Closing the window only hides it; the wake word keeps working and brings it back. To really quit, right-click the tray icon.</p>
+              <p>Closing the window only hides it; the wake word keeps working and brings it back. To really quit, right-click the tray icon. The arrow (top left) installs a new version when one is out.</p>
             </li>
           </ol>
           <p class="help-foot"><b>Esc</b> stops listening, thinking or speaking. Say <q>Hey <b data-name></b></q> while it talks to interrupt.</p>
         </div>
+      </div>
+    </section>
+
+    <section id="update" hidden>
+      <div class="card narrow update-card">
+        <header>
+          <span class="label">Update</span>
+          <div class="key" id="update-close" role="button"><img src="/assets/ui/key-esc.svg" alt="Escape key" /><span>close</span></div>
+        </header>
+        <h1 id="update-version"></h1>
+        <div id="update-status" class="status"></div>
+        <div id="update-progress" hidden><i></i></div>
+        <pre id="update-notes" hidden></pre>
+        <button id="update-action" type="button">check for updates</button>
       </div>
     </section>
 

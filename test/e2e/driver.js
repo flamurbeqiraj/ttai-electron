@@ -324,7 +324,7 @@ async function run() {
   await js('[...document.querySelectorAll("#provider-switch button")].find((b) => b.textContent === "LM Studio").click()');
   await waitFor('LM Studio to be selected', 'document.getElementById("provider-status").textContent.includes("LM Studio is not running")');
   const borrowed = await js('[...document.querySelectorAll("#model-rows small.borrowed")].map((n) => n.parentNode.firstChild.textContent)');
-  check('tasks a local server cannot do stay on OpenAI and say so', borrowed.join() === 'Listening,Voice,Pictures', borrowed.join());
+  check('tasks a local server cannot do stay on OpenAI and say so', borrowed.join() === 'Listening,Pictures', borrowed.join());
   await openPicker('main');
   check('suggested local models are listed even when nothing is downloaded', (await js(options)).length >= 3 && (await js('document.querySelectorAll("#model-list .opt.missing").length')) >= 3, (await js(options)).join());
   press('Escape');

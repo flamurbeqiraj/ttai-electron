@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildOptions, openaiKind, installedId, PROVIDERS, LOCAL_DEFAULTS } = require('../../src/main/providers');
+const { buildOptions, openaiKind, installedId, builtinVoice, PROVIDERS, LOCAL_DEFAULTS } = require('../../src/main/providers');
 const { cleanReply, jsonBlock } = require('../../src/main/text');
 const { pcmToWav, wavToPcm } = require('../../src/main/local-speech');
 const { parseReply } = require('../../src/main/brain');
@@ -68,10 +68,30 @@ test('local suggestions are offered even when nothing is downloaded', () => {
     for (const role of PROVIDERS[provider].roles) {
       const { suggested, all } = buildOptions(provider, role, [], LOCAL_DEFAULTS[provider].models[role]);
       assert.ok(suggested.length > 0, `${provider} ${role}`);
-      assert.ok(suggested.every((o) => o.installed === false && /not downloaded/.test(o.note) && o.pull.includes(o.id)));
+      // A server's model is fetched by hand; the app's own voice fetches itself.
+      const server = suggested.filter((o) => !builtinVoice(o.id));
+      assert.ok(server.every((o) => o.installed === false && /not downloaded/.test(o.note) && o.pull.includes(o.id)));
+      assert.ok(suggested.every((o) => o.installed === false && (o.pull || /downloads when chosen/.test(o.note))));
       assert.deepEqual(all, []);
     }
   }
+});
+
+test('every local server speaks with the built-in voice by default', () => {
+  for (const provider of ['ollama', 'lmstudio']) {
+    assert.ok(PROVIDERS[provider].roles.includes('tts'), provider);
+    assert.equal(builtinVoice(LOCAL_DEFAULTS[provider].models.tts), 'af_heart', provider);
+  }
+  assert.equal(builtinVoice('kokoro:bm_george'), 'bm_george');
+  assert.equal(builtinVoice('kokoro'), 'af_heart');
+  assert.equal(builtinVoice('phonon'), null);
+  assert.equal(builtinVoice('kokoro-tts:latest'), null, "a server's model that merely has a similar name");
+
+  const before = buildOptions('ollama', 'tts', [], 'kokoro:af_heart', false).suggested;
+  assert.ok(before[0].installed === false && !before[0].pull && /downloads when chosen/.test(before[0].note));
+  const after = buildOptions('ollama', 'tts', [], 'kokoro:af_heart', true).suggested;
+  assert.deepEqual(after[0], { id: 'kokoro:af_heart', note: 'built in · American, female', installed: true, date: '' });
+  assert.equal(after.find((o) => o.id === 'phonon').installed, false, "Ollama's own voice is still a model to pull");
 });
 
 test('downloaded local models are recognised under the name the server uses', () => {

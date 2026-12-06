@@ -16,7 +16,7 @@ This is a community project: issues and pull requests are welcome, see [Contribu
 
 The installer is not code-signed, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**. It installs for your user only and adds **TTAI** to the Start menu. The installed app needs a microphone and an OpenAI API key (or a local model server); MongoDB is optional, see Requirements. Node.js is only needed to run from source, as described below.
 
-Inside the app, the **?** in the top-left corner opens a short guide to how it works.
+Inside the app, the **?** in the top-left corner opens a short guide to how it works, and the arrow next to it updates the app (see [Updates](#updates)).
 
 ## Requirements
 
@@ -64,10 +64,13 @@ Everything the assistant has kept about you (see Storage), newest first. **edit*
 | Task | OpenAI | Ollama | LM Studio |
 | --- | --- | --- | --- |
 | Answers, routing, memory (embeddings) | yes | local | local |
-| Listening, voice | yes | local | OpenAI |
+| Listening | yes | local | OpenAI |
+| Voice | yes | built in | built in |
 | Pictures | yes | OpenAI | OpenAI |
 
-So with Ollama only pictures need an OpenAI key; with LM Studio listening and voice need one too.
+So with Ollama only pictures need an OpenAI key; with LM Studio listening needs one too.
+
+**The local voice** is built into the app: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), a small open speech model that runs on your processor, so it needs neither a speech API on the model server nor a graphics card. It is listed as `kokoro:<voice>` in the Voice dropdown, with American and British, female and male voices (any other Kokoro voice can be typed, e.g. `kokoro:am_puck`). The model (90 MB) is downloaded once from Hugging Face when a local server is first chosen, checked, and kept in `%APPDATA%\Joeoice`. It speaks English. Ollama's own speech model, `phonon`, is still offered, but Ollama can only run it on Apple Silicon Macs.
 
 **API key** - a stored key is shown as stars (`sk-********1234`). The eye button shows it for 30 seconds, after one more Windows check. Typing or pasting over the stars replaces the key; Enter saves it.
 
@@ -77,7 +80,7 @@ Choices are saved to `config.json` (see Configuration) and apply to the next req
 
 What differs with a local model:
 
-- Listening is not live: the recording is transcribed when you stop talking, so your words appear all at once, and the voice starts after the whole sentence has been generated.
+- Listening is not live: the recording is transcribed when you stop talking, so your words appear all at once. The built-in voice is generated sentence by sentence at about the speed it is spoken, so it starts a second or two after the answer and may pause briefly between sentences on a slow PC.
 - There is no web search tool. The model is told to fetch what it needs with a command, which you approve as usual.
 - The reply format cannot be enforced while tools are offered, so small models may answer in plain text (it is then simply spoken). The answering model must support tool calling.
 - Memories are compared by embedding, so after changing the memory model older entries are matched by keywords until they are saved again.
@@ -92,9 +95,19 @@ Whenever the display shows a page or a picture, a **save** button sits in the bo
 
 You can also ask for it: "Hey Joe, save it to the desktop", or "draw a lighthouse and save it to my pictures". Joe saves to your Desktop, Downloads, Documents or Pictures folder (Downloads when you name no place), never over an existing file, and a line on screen confirms the file name.
 
+## Updates
+
+The arrow in the top-left corner (next to the **?**) opens the update panel: the version you run, whether a newer one is out, and one button. **Check for updates** asks GitHub for the newest release of this project; when there is one the button becomes **Update to …**. Pressing it downloads that release's `TTAI-Setup.exe`, checks it against the size and SHA-256 GitHub publishes for the file, runs it, and the app closes and comes back by itself in the new version. Your settings, key, history and memories are not touched.
+
+The app also looks for a new version shortly after it starts and twice a day; the arrow lights up with a dot when one is out, and the tray menu offers it too. Nothing is installed until you press the button. Set `"updateCheck": false` to stop the automatic look; the button keeps working.
+
+Only the installed Windows app can update itself. A copy run from source says so and is updated with `git pull`.
+
+To publish an update: raise `version` in `package.json`, run `npm run installer`, and create a GitHub release tagged `v<version>` (not a draft or pre-release) with `dist\installer\TTAI-Setup.exe` attached under that name.
+
 ## Tray and start with Windows
 
-Joe lives in the system tray. Closing the window only hides it; the wake word keeps working and brings the window back. The window also goes back to the tray by itself after 10 seconds with nothing going on (`idleHideSec`). It stays while your mouse is over it, while settings or the history are open, while a message needs reading, and when the wake word is unavailable. Click the tray icon to open the window, right-click it for **Start with Windows** and **Quit**.
+Joe lives in the system tray. Closing the window only hides it; the wake word keeps working and brings the window back. The window also goes back to the tray by itself after 10 seconds with nothing going on (`idleHideSec`). It stays while your mouse is over it, while settings or the history are open, while a message needs reading, and when the wake word is unavailable. Click the tray icon to open the window, right-click it for **Check for updates**, **Start with Windows** and **Quit**.
 
 ```powershell
 npm run build      # creates dist\Joe-win32-x64\Joe.exe
@@ -177,7 +190,7 @@ Optional. Create `%APPDATA%\Joe\config.json` and override only what you need:
 | `provider` | `openai` | Where the models run: `openai`, `ollama` or `lmstudio`. Set from the settings panel. |
 | `models.main` / `router` / `stt` / `tts` / `embedding` / `image` | `gpt-6.2-sol` / `gpt-6-luna` / `gpt-live-transcribe` / `gpt-realtime-2.1-mini` / `text-embedding-3-small` / `gpt-image-2.6-flare` | OpenAI models per task. Set from the settings panel. Saving your key warns about models your key cannot use or that are scheduled for shutdown. |
 | `local.ollama.baseUrl` / `local.lmstudio.baseUrl` | `http://127.0.0.1:11434/v1` / `http://127.0.0.1:1234/v1` | Address of the local server (its OpenAI-compatible API). |
-| `local.ollama.models.*` / `local.lmstudio.models.*` | first suggestion per task | Local model per task (`main`, `router`, `embedding`; Ollama also `stt`, `tts`). Set from the settings panel. |
+| `local.ollama.models.*` / `local.lmstudio.models.*` | first suggestion per task | Local model per task (`main`, `router`, `embedding`, `tts`; Ollama also `stt`). `tts` is `kokoro:<voice>` for the built-in voice. Set from the settings panel. |
 | `reasoning.main` / `reasoning.router` | `low` / `none` | Reasoning effort; `""` omits the setting. |
 | `voice` | `cedar` | Realtime voice (`marin`, `cedar`, `ash`, …). |
 | `languages` | `[]` | Expected spoken languages (ISO codes) as a transcription hint. |
@@ -188,6 +201,7 @@ Optional. Create `%APPDATA%\Joe\config.json` and override only what you need:
 | `commandTimeoutSec` | `120` | Default time limit for a command. |
 | `idleHideSec` | `10` | Seconds of nothing going on before the window hides to the tray; `0` keeps it open. |
 | `voiceApproval` | `true` | Whether a command prompt can be answered out loud. |
+| `updateCheck` | `true` | Whether GitHub is asked for a newer version after the start and twice a day. |
 | `pricing` | `{}` | Prices that override or extend `assets/pricing.json`, e.g. `{ "models": { "gpt-6.2-sol": { "input": 2, "cachedInput": 0.1, "output": 10 } } }` (US dollars per 1M tokens; `perMinute` for transcription, `perImage` for pictures). |
 
 ## Tests
@@ -211,6 +225,7 @@ Bug reports, ideas and pull requests are welcome.
 ## Notes
 
 - Generating pictures uses OpenAI's image models, which may require organization verification and cost more than text.
+- The app contacts GitHub to look for a new version (see Updates) and, once, Hugging Face to download the built-in voice. Neither is sent anything about you or what you said.
 - Web search and commands are only used when a request calls for them, but the transcript of everything said after the wake word is sent to OpenAI (or to your local server, for the tasks it runs).
 
 ## License

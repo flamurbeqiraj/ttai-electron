@@ -17,6 +17,7 @@
   "license": "MIT",
   "type": "commonjs",
   "dependencies": {
+    "kokoro-js": "^1.2.1",
     "mongodb": "^7.9.1",
     "openai": "^7.64.0",
     "vosk-browser": "^0.0.8",

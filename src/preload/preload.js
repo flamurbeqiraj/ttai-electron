@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld('joe', {
   historyList: (before) => ipcRenderer.invoke('history:list', before),
   historyPreview: (id) => ipcRenderer.invoke('history:preview', id),
   historyDownload: (id) => ipcRenderer.invoke('history:download', id),
+  updateState: () => ipcRenderer.invoke('update:state'),
+  updateCheck: () => ipcRenderer.invoke('update:check'),
+  updateInstall: () => ipcRenderer.invoke('update:install'),
   onEvent: (handler) => {
     ipcRenderer.on('joe:event', (_event, payload) => handler(payload));
   },
