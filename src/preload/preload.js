@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('joe', {
   getSettings: (options) => ipcRenderer.invoke('settings:get', options),
   setProvider: (provider) => ipcRenderer.invoke('settings:provider', provider),
   setModel: (change) => ipcRenderer.invoke('settings:model', change),
+  setTier: (tier) => ipcRenderer.invoke('settings:tier', tier),
   startListening: (options) => ipcRenderer.invoke('stt:start', options),
   sendAudio: (pcm) => ipcRenderer.send('stt:audio', pcm),
   commit: () => ipcRenderer.send('stt:commit'),

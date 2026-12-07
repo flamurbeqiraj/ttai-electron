@@ -29,6 +29,10 @@
       <div id="status"></div>
     </div>
     <div id="toast"></div>
+    <button id="stop" type="button" title="Stop (Esc)" hidden>
+      <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5" /></svg>
+      <span>stop</span>
+    </button>
 
     <section id="approval" hidden>
       <div class="card">
@@ -38,6 +42,7 @@
         <div class="meta" id="approval-meta"></div>
         <div class="keys disarmed" id="approval-keys">
           <div class="key"><img src="/assets/ui/key-enter.svg" alt="Enter key" /><span>allow</span></div>
+          <div class="key"><kbd class="cap">Shift</kbd><img src="/assets/ui/key-enter.svg" alt="Enter key" /><span>allow all</span></div>
           <div class="key"><img src="/assets/ui/key-esc.svg" alt="Escape key" /><span>deny</span></div>
         </div>
         <div id="approval-voice"></div>
@@ -110,9 +115,10 @@
         <div class="tab-panel" data-panel="ai" role="tabpanel" hidden>
           <div class="label">Models run on</div>
           <div id="provider-switch" class="segmented" role="radiogroup" aria-label="Where the models run"></div>
+          <div id="tier-switch" class="segmented" role="radiogroup" aria-label="Gemini tier" hidden></div>
           <div id="provider-status"></div>
 
-          <label class="label spaced" for="key-input">OpenAI API key</label>
+          <label class="label spaced" for="key-input" id="key-label">OpenAI API key</label>
           <div class="key-row">
             <input id="key-input" class="field" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" />
             <button id="key-reveal" type="button" aria-label="Show the key" title="Show the key (Windows asks for your PIN or password)" hidden>
@@ -177,7 +183,7 @@
             </li>
             <li>
               <h2>Commands</h2>
-              <p><b data-name></b> can run commands on this PC, but shows each one first. <b>Enter</b> allows it, <b>Esc</b> denies it. Or say <q><b data-name></b>, confirm</q> or <q><b data-name></b>, cancel</q>.</p>
+              <p><b data-name></b> can run commands on this PC, but shows each one first. <b>Enter</b> allows it, <b>Esc</b> denies it. Or say <q><b data-name></b>, confirm</q> or <q><b data-name></b>, cancel</q>. <b>Shift+Enter</b> or <q><b data-name></b>, confirm all</q> allows every command of that one request; the next request asks again.</p>
             </li>
             <li>
               <h2>Memory</h2>
@@ -188,7 +194,7 @@
               <p>Closing the window only hides it; the wake word keeps working and brings it back. To really quit, right-click the tray icon. The arrow (top left) installs a new version when one is out.</p>
             </li>
           </ol>
-          <p class="help-foot"><b>Esc</b> stops listening, thinking or speaking. Say <q>Hey <b data-name></b></q> while it talks to interrupt.</p>
+          <p class="help-foot"><b>Esc</b> or the <b>stop</b> button stops listening, thinking, a running command or speaking. Say <q>Hey <b data-name></b></q> while it talks to interrupt.</p>
         </div>
       </div>
     </section>

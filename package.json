@@ -1,8 +1,8 @@
 {
   "name": "ttai-electron",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "productName": "Joe",
-  "description": "A voice-first desktop AI assistant you name yourself (wake word, live transcription, speech, visuals, memory, approved PC commands).",
+  "description": "A voice-first desktop AI assistant you name yourself (wake word, live transcription, speech, visuals, memory, approved PC commands), on OpenAI, Google Gemini or a local model server.",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",

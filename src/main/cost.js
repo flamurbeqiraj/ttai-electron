@@ -39,7 +39,26 @@ function responsesUsage(usage, searches = 0) {
 
 /** Usage of a chat completion or an embeddings call. */
 function chatUsage(usage) {
-  return { input: number(usage?.prompt_tokens), output: number(usage?.completion_tokens) };
+  const cached = number(usage?.prompt_tokens_details?.cached_tokens);
+  return { input: Math.max(0, number(usage?.prompt_tokens) - cached), cachedInput: cached, output: number(usage?.completion_tokens) };
+}
+
+/** Usage as Gemini's Interactions API reports it (speech, transcription, web lookups). */
+function interactionUsage(usage) {
+  const audio = (list) => (Array.isArray(list) ? list : []).filter((entry) => entry?.modality === 'audio').reduce((sum, entry) => sum + number(entry.tokens), 0);
+  const cached = number(usage?.total_cached_tokens);
+  const audioInput = audio(usage?.input_tokens_by_modality);
+  const audioOutput = audio(usage?.output_tokens_by_modality);
+  const searches = (Array.isArray(usage?.grounding_tool_count) ? usage.grounding_tool_count : []).reduce((sum, entry) => sum + number(entry?.count), 0);
+  return {
+    input: Math.max(0, number(usage?.total_input_tokens) - cached - audioInput),
+    cachedInput: cached,
+    audioInput,
+    // Thinking is billed as output.
+    output: Math.max(0, number(usage?.total_output_tokens) - audioOutput) + number(usage?.total_thought_tokens),
+    audioOutput,
+    searches,
+  };
 }
 
 /** Usage of a realtime response (text and audio tokens are priced differently). */
@@ -93,7 +112,7 @@ function priceUsage(pricing, model, usage) {
       usd += usage.images * entry.perImage;
     }
   }
-  if (usage.searches) usd += usage.searches * pricing.webSearchCall;
+  if (usage.searches) usd += usage.searches * (entry.searchCall ?? pricing.webSearchCall);
   return usd;
 }
 
@@ -104,15 +123,19 @@ class Meter {
     this.parts = [];
   }
 
-  /** @param {{ role: string, label?: string, model: string, local?: boolean, usage: object }} call */
-  add({ role, label, model, local, usage }) {
+  /**
+   * @param {{ role: string, label?: string, model: string, local?: boolean, free?: boolean, usage: object }} call
+   *   `local`: ran on this PC. `free`: not billed (this PC, or a free tier).
+   */
+  add({ role, label, model, local, free, usage }) {
     const tokensIn = number(usage.input) + number(usage.cachedInput) + number(usage.audioInput) + number(usage.cachedAudioInput);
     const tokensOut = number(usage.output) + number(usage.audioOutput);
-    const usd = local ? 0 : priceUsage(this.pricing, model, usage);
+    const unbilled = Boolean(local || free);
+    const usd = unbilled ? 0 : priceUsage(this.pricing, model, usage);
     const name = label || role;
     let part = this.parts.find((entry) => entry.label === name && entry.model === model);
     if (!part) {
-      part = { label: name, model, local: Boolean(local), usd: 0, tokensIn: 0, tokensOut: 0, seconds: 0 };
+      part = { label: name, model, local: Boolean(local), free: unbilled, usd: 0, tokensIn: 0, tokensOut: 0, seconds: 0 };
       this.parts.push(part);
     }
     part.usd = part.usd === null || usd === null ? null : part.usd + usd;
@@ -130,7 +153,8 @@ class Meter {
       usd: this.parts.reduce((sum, part) => sum + (part.usd || 0), 0),
       // Calls whose price is not in the table: the total is a lower bound.
       unpriced: this.parts.filter((part) => part.usd === null).map((part) => part.label),
-      free: this.parts.length > 0 && this.parts.every((part) => part.local),
+      free: this.parts.length > 0 && this.parts.every((part) => part.free),
+      local: this.parts.length > 0 && this.parts.every((part) => part.local),
       tokensIn: this.parts.reduce((sum, part) => sum + part.tokensIn, 0),
       tokensOut: this.parts.reduce((sum, part) => sum + part.tokensOut, 0),
       parts: this.parts.map((part) => ({ ...part })),
@@ -138,4 +162,4 @@ class Meter {
   }
 }
 
-module.exports = { Meter, readPricing, priceEntry, priceUsage, responsesUsage, chatUsage, realtimeUsage };
+module.exports = { Meter, readPricing, priceEntry, priceUsage, responsesUsage, chatUsage, realtimeUsage, interactionUsage };

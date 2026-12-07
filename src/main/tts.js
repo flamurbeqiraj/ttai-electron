@@ -3,6 +3,7 @@ const WebSocket = require('ws');
 const { realtimeUrl } = require('./stt');
 const { LocalVoiceSession } = require('./local-speech');
 const { BuiltinVoiceSession } = require('./builtin-voice');
+const { GeminiVoiceSession } = require('./gemini');
 const { builtinVoice } = require('./providers');
 
 const CONNECT_TIMEOUT_MS = 10000;
@@ -138,11 +139,15 @@ class VoiceSession {
   }
 }
 
-/** A realtime voice on OpenAI; locally the app's own voice, or a whole-recording voice on the local server. */
+/** A realtime voice on OpenAI or a Gemini voice; locally the app's own voice, or a whole-recording voice on the local server. */
 function createVoice(options) {
   const voice = options.local ? builtinVoice(options.model) : null;
-  const session = voice ? new BuiltinVoiceSession({ engine: options.engine, voice }) : options.local ? new LocalVoiceSession(options) : new VoiceSession(options);
-  session.meta = { model: options.model, local: Boolean(options.local) };
+  let session;
+  if (voice) session = new BuiltinVoiceSession({ engine: options.engine, voice });
+  else if (options.local) session = new LocalVoiceSession(options);
+  else if (options.provider === 'gemini') session = new GeminiVoiceSession(options);
+  else session = new VoiceSession(options);
+  session.meta = { model: options.model, provider: options.provider, local: Boolean(options.local), free: Boolean(options.local || options.free) };
   return session;
 }
 
@@ -152,7 +157,7 @@ function createVoice(options) {
  * 'tts:end' {id}, 'tts:error' {id, message}.
  */
 class Speaker {
-  /** @param {(call: { model: string, local: boolean, usage: object | null }) => void} [onUsage]  what each spoken text used */
+  /** @param {(call: { model: string, provider: string, local: boolean, free: boolean, usage: object | null }) => void} [onUsage]  what each spoken text used */
   constructor(getOptions, emit, onUsage = () => {}) {
     this.getOptions = getOptions;
     this.emit = emit;
@@ -170,8 +175,8 @@ class Speaker {
     if (this.warm && !this.warm.closed) return;
     try {
       const options = this.getOptions();
-      // A realtime connection is worth opening early, and the built-in voice worth loading; a local server has nothing to prepare.
-      this.warm = options.local ? null : createVoice(options);
+      // A realtime connection is worth opening early, and the built-in voice worth loading; a local server or Gemini has nothing to prepare.
+      this.warm = options.local || options.provider === 'gemini' ? null : createVoice(options);
       if (options.local && builtinVoice(options.model)) options.engine.warm();
     } catch {
       this.warm = null;

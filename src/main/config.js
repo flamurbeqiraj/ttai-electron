@@ -2,17 +2,19 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, safeStorage } = require('electron');
-const { PROVIDERS, OPENAI_MODELS, LOCAL_DEFAULTS } = require('./providers');
+const { PROVIDERS, OPENAI_MODELS, LOCAL_DEFAULTS, GEMINI_DEFAULTS, builtinVoice } = require('./providers');
 
 // Every value can be overridden in <userData>/config.json (see README).
 const DEFAULTS = {
   assistantName: 'Joe',
   wakePhrase: 'hey joe',
-  // Where the models run: 'openai', 'ollama' or 'lmstudio'.
+  // Where the models run: 'openai', 'gemini', 'ollama' or 'lmstudio'.
   provider: 'openai',
   models: { ...OPENAI_MODELS },
   // Local servers: their address and the model per task they can serve.
   local: LOCAL_DEFAULTS,
+  // Google Gemini: `tier` is what the key's project is on ('free' or 'paid'), `voice` the speaking voice.
+  gemini: { ...GEMINI_DEFAULTS, models: { ...GEMINI_DEFAULTS.models } },
   reasoning: { main: 'low', router: 'none' },
   voice: 'cedar',
   languages: [],
@@ -49,10 +51,11 @@ class Config {
   constructor() {
     this.dir = app.getPath('userData');
     this.configPath = path.join(this.dir, 'config.json');
-    this.keyPath = path.join(this.dir, 'openai.key');
+    // One encrypted file per cloud provider.
+    this.keyPaths = { openai: path.join(this.dir, 'openai.key'), gemini: path.join(this.dir, 'gemini.key') };
     this.values = DEFAULTS;
     this.overrides = {};
-    this.key = null;
+    this.keys = { openai: null, gemini: null };
     this.loadError = null;
   }
 
@@ -66,13 +69,15 @@ class Config {
       this.loadError = `config.json is not valid JSON (${error.message}); using defaults`;
       console.warn(`[config] ${this.loadError}`);
     }
-    try {
-      if (fs.existsSync(this.keyPath) && (await safeStorage.isAsyncEncryptionAvailable())) {
-        const { result } = await safeStorage.decryptStringAsync(fs.readFileSync(this.keyPath));
-        this.key = result;
+    for (const [provider, file] of Object.entries(this.keyPaths)) {
+      try {
+        if (fs.existsSync(file) && (await safeStorage.isAsyncEncryptionAvailable())) {
+          const { result } = await safeStorage.decryptStringAsync(fs.readFileSync(file));
+          this.keys[provider] = result;
+        }
+      } catch (error) {
+        console.warn(`[config] the stored ${provider} API key could not be decrypted: ${error.message}`);
       }
-    } catch (error) {
-      console.warn(`[config] stored API key could not be decrypted: ${error.message}`);
     }
   }
 
@@ -94,48 +99,75 @@ class Config {
     return PROVIDERS[this.values.provider] ? this.values.provider : 'openai';
   }
 
+  /** Gemini: the tier the key's project is on. */
+  geminiTier() {
+    return this.values.gemini.tier === 'paid' ? 'paid' : 'free';
+  }
+
+  /** The cloud provider whose API key the settings show: Gemini when it is chosen, otherwise OpenAI. */
+  keyProvider() {
+    return this.provider() === 'gemini' ? 'gemini' : 'openai';
+  }
+
   /**
-   * Where a task runs right now. Tasks the chosen local server cannot serve
-   * stay on OpenAI.
-   * @returns {{ provider: string, local: boolean, baseURL: string, apiKey: string | null, model: string }}
+   * Where a task runs right now. Tasks the chosen provider cannot serve (a local
+   * server without that API, pictures on Gemini's free tier) stay on OpenAI.
+   * `chat`: spoken to with chat completions instead of OpenAI's Responses API.
+   * `free`: costs nothing (this PC, or Gemini's free tier).
+   * @returns {{ provider: string, local: boolean, chat: boolean, free: boolean, baseURL: string, apiKey: string | null, model: string }}
    */
   resolve(role) {
     const provider = this.provider();
-    if (provider !== 'openai' && PROVIDERS[provider].roles.includes(role)) {
+    const spec = PROVIDERS[provider];
+    if (spec.local && spec.roles.includes(role)) {
       const local = this.values.local[provider];
-      return { provider, local: true, baseURL: String(local.baseUrl).replace(/\/+$/, ''), apiKey: 'local', model: local.models[role] };
+      return { provider, local: true, chat: true, free: true, baseURL: String(local.baseUrl).replace(/\/+$/, ''), apiKey: 'local', model: local.models[role] };
     }
-    return { provider: 'openai', local: false, baseURL: this.values.apiBaseUrl, apiKey: this.key, model: this.values.models[role] };
+    if (provider === 'gemini') {
+      const gemini = this.values.gemini;
+      const tier = this.geminiTier();
+      const model = gemini.models[role];
+      // The app's own voice runs on this PC and needs no key.
+      if (role === 'tts' && builtinVoice(model)) return { provider, local: true, chat: true, free: true, baseURL: '', apiKey: 'local', model };
+      if (tier === 'paid' || spec.freeRoles.includes(role)) {
+        const nativeURL = String(gemini.baseUrl).replace(/\/+$/, '');
+        return { provider, local: false, chat: true, free: tier === 'free', tier, baseURL: `${nativeURL}/openai`, nativeURL, apiKey: this.keys.gemini, model, voice: gemini.voice };
+      }
+    }
+    return { provider: 'openai', local: false, chat: false, free: false, baseURL: this.values.apiBaseUrl, apiKey: this.keys.openai, model: this.values.models[role] };
   }
 
   setModel(provider, role, model) {
-    this.save(provider === 'openai' ? { models: { [role]: model } } : { local: { [provider]: { models: { [role]: model } } } });
+    const models = { models: { [role]: model } };
+    this.save(provider === 'openai' ? models : provider === 'gemini' ? { gemini: models } : { local: { [provider]: models } });
   }
 
-  getKey() {
-    return this.key;
+  getKey(provider = 'openai') {
+    return this.keys[provider] || null;
   }
 
   /**
    * Stores the key encrypted with the OS credential protection (DPAPI on Windows).
    * @returns {Promise<boolean>} false when it could only be kept in memory
    */
-  async setKey(key) {
-    this.key = key;
+  async setKey(key, provider = 'openai') {
+    this.keys[provider] = key;
     if (!(await safeStorage.isAsyncEncryptionAvailable())) return false;
     fs.mkdirSync(this.dir, { recursive: true });
-    fs.writeFileSync(this.keyPath, await safeStorage.encryptStringAsync(key));
+    fs.writeFileSync(this.keyPaths[provider], await safeStorage.encryptStringAsync(key));
     return true;
   }
 
-  keyHint() {
-    return this.key ? `${this.key.slice(0, 3)}…${this.key.slice(-4)}` : '';
+  keyHint(provider = 'openai') {
+    const key = this.keys[provider];
+    return key ? `${key.slice(0, 3)}…${key.slice(-4)}` : '';
   }
 
   /** The key as shown in settings: only its first and last characters are real. */
-  keyMask() {
-    if (!this.key) return '';
-    return `${this.key.slice(0, 3)}${'*'.repeat(Math.min(MASK_STARS, Math.max(8, this.key.length - 7)))}${this.key.slice(-4)}`;
+  keyMask(provider = 'openai') {
+    const key = this.keys[provider];
+    if (!key) return '';
+    return `${key.slice(0, 3)}${'*'.repeat(Math.min(MASK_STARS, Math.max(8, key.length - 7)))}${key.slice(-4)}`;
   }
 }
 

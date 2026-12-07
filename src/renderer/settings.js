@@ -71,6 +71,8 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
   let loadSeq = 0;
   // 'empty' no key stored · 'masked' stars · 'shown' the real key · 'edit' the user is typing a new one
   let keyMode = 'empty';
+  // Whose key the field shows: OpenAI's, or Gemini's while Gemini is chosen.
+  let keyProvider = '';
   let revealTimer = 0;
   let picker = null; // { row, button, options, active }
   let closing = 0; // timer while the "saved" glow plays
@@ -251,6 +253,17 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
     status.textContent = text;
   }
 
+  /** The key field belongs to one provider; this names it and says where a key comes from. */
+  function showKeyField() {
+    const state = info();
+    keyProvider = state.keyProvider || 'openai';
+    $('key-label').textContent = `${state.keyLabel || 'OpenAI'} API key`;
+    input.placeholder = keyProvider === 'gemini' ? 'paste your Gemini key' : 'sk-…';
+    showMasked();
+    if (state.hasKey) setStatus('stored encrypted on this PC · type to replace it');
+    else setStatus(keyProvider === 'gemini' ? 'paste your key and press Enter · a free one comes from aistudio.google.com/apikey' : 'paste your key and press Enter');
+  }
+
   function showMasked() {
     clearTimeout(revealTimer);
     const state = info();
@@ -310,7 +323,7 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
       setStatus(result.message, 'bad');
       return;
     }
-    Object.assign(info(), { hasKey: true, keyHint: result.keyHint, keyMask: result.keyMask });
+    Object.assign(info(), { hasKey: true, keyHint: result.keyHint, keyMask: result.keyMask, canListen: result.canListen });
     showMasked();
     if (result.warnings.length) {
       setStatus(`saved ${result.keyHint}\n${result.warnings.join('\n')}`);
@@ -344,6 +357,22 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
     );
 
     const active = data.providers.find((provider) => provider.id === data.provider);
+    const tiers = $('tier-switch');
+    tiers.hidden = !data.tier;
+    tiers.replaceChildren(
+      ...(data.tier ? [['free', 'Free tier'], ['paid', 'Paid tier']] : []).map(([id, label]) => {
+        const button = element('button', '', label);
+        button.type = 'button';
+        button.setAttribute('role', 'radio');
+        button.setAttribute('aria-checked', String(id === data.tier));
+        button.addEventListener('click', async () => {
+          if (id === data.tier) return;
+          closeMenu();
+          apply(await joe.setTier(id));
+        });
+        return button;
+      }),
+    );
     const line = $('provider-status');
     const parts = [];
     let bad = false;
@@ -352,6 +381,8 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
       bad = true;
     } else if (!active.local) {
       parts.push(active.online ? `${active.count} models available to your key` : active.error);
+      if (data.tier === 'free') parts.push('Free tier: no cost, lower limits, and Google may use what you send to improve its products. Pictures and web search need the paid tier.');
+      else if (data.tier === 'paid') parts.push('Paid tier: Google bills your project per use; pictures and web search included.');
     } else if (active.online) {
       parts.push(`${active.label} is running at ${active.address} · ${active.count} model${active.count === 1 ? '' : 's'} downloaded`);
     } else {
@@ -361,7 +392,10 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
     const borrowed = data.roles.filter((role) => role.borrowed).map((role) => role.label.toLowerCase());
     if (borrowed.length) {
       const names = borrowed.length > 1 ? `${borrowed.slice(0, -1).join(', ')} and ${borrowed.at(-1)}` : borrowed[0];
-      parts.push(`${names[0].toUpperCase()}${names.slice(1)} ${borrowed.length > 1 ? 'stay' : 'stays'} on OpenAI${data.hasKey ? '' : ' and need your key'}: ${active.label} has no API for ${borrowed.length > 1 ? 'them' : 'it'}.`);
+      const them = borrowed.length > 1 ? 'them' : 'it';
+      const why = active.local ? `${active.label} has no API for ${them}` : `the free tier does not include ${them}`;
+      const key = data.openaiKey ? '' : active.local ? ' and need your key' : ' and need an OpenAI key (choose OpenAI to enter one)';
+      parts.push(`${names[0].toUpperCase()}${names.slice(1)} ${borrowed.length > 1 ? 'stay' : 'stays'} on OpenAI${key}: ${why}.`);
     }
     line.className = bad ? 'bad' : '';
     line.replaceChildren(document.createTextNode(parts.join(' · ')));
@@ -374,10 +408,11 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
   }
 
   function rowFlag(row) {
+    if (row.paidOnly) return 'paid tier only';
     if (!row.missing) return '';
-    if (row.provider === 'openai') return 'unavailable';
     // The built-in voice fetches itself; a server's model is fetched by hand.
-    return row.role === 'tts' && row.value.startsWith('kokoro') ? 'downloads on first use' : 'not downloaded';
+    if (row.role === 'tts' && row.value.startsWith('kokoro')) return 'downloads on first use';
+    return row.cloud ? 'unavailable' : 'not downloaded';
   }
 
   function renderRows() {
@@ -405,8 +440,10 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
   function apply(next) {
     if (!next) return;
     data = next;
-    Object.assign(info(), { hasKey: next.hasKey, canListen: next.canListen, keyMask: next.keyMask });
-    if (keyMode === 'empty' && next.hasKey) showMasked();
+    Object.assign(info(), { hasKey: next.hasKey, canListen: next.canListen, keyMask: next.keyMask, keyHint: next.keyHint, keyProvider: next.keyProvider, keyLabel: next.keyLabel });
+    // Another provider was chosen: the field now holds that provider's key.
+    if (next.keyProvider !== keyProvider) showKeyField();
+    else if (keyMode === 'empty' && next.hasKey) showMasked();
     renderProviders();
     renderRows();
     onChange();
@@ -613,9 +650,8 @@ export function createSettings({ joe, info, toast, onChange, onName }) {
     open = true;
     memories = null;
     $('settings').hidden = false;
-    showMasked();
+    showKeyField();
     showName();
-    setStatus(info().hasKey ? 'stored encrypted on this PC · type to replace it' : 'paste your key and press Enter');
     memoryNew.value = '';
     // Without a key the key is what is missing; otherwise the panel starts at the top.
     showTab(first || (info().canListen ? 'name' : 'ai'));

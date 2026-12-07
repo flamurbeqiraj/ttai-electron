@@ -1,7 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildOptions, openaiKind, installedId, builtinVoice, PROVIDERS, LOCAL_DEFAULTS } = require('../../src/main/providers');
+const { buildOptions, openaiKind, geminiKind, geminiPaidOnly, installedId, builtinVoice, PROVIDERS, LOCAL_DEFAULTS } = require('../../src/main/providers');
+const { outputBlocks, outputText } = require('../../src/main/gemini');
 const { cleanReply, jsonBlock } = require('../../src/main/text');
 const { pcmToWav, wavToPcm } = require('../../src/main/local-speech');
 const { parseReply } = require('../../src/main/brain');
@@ -136,4 +137,42 @@ test('WAV audio from a local voice is converted to 24 kHz mono PCM', () => {
   assert.equal(out.length, 2400 * 2);
   assert.ok(Math.abs(out.readInt16LE(100) - 6000) <= 1);
   assert.throws(() => wavToPcm(Buffer.from('not audio at all')), /WAV/);
+});
+
+const GEMINI = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash-tts', 'gemini-3.5-transcribe', 'gemini-3.5-transcribe-live', 'gemini-4-live', 'gemini-embedding-2', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1', 'gemini-3.1-pro-preview'].map((id) => ({ id, created: 0 }));
+
+test('Gemini model names are sorted into the task they serve', () => {
+  assert.equal(geminiKind('gemini-3.8-flash'), 'chat');
+  assert.equal(geminiKind('gemini-3.8-flash-tts'), 'tts');
+  assert.equal(geminiKind('gemini-3.5-transcribe'), 'stt');
+  assert.equal(geminiKind('gemini-3.5-transcribe-live'), 'other', 'the live models speak another protocol');
+  assert.equal(geminiKind('gemini-embedding-2'), 'embedding');
+  assert.equal(geminiKind('gemini-nano-banana-2.1'), 'image');
+  assert.equal(geminiKind('veo-4'), 'other');
+});
+
+test('Gemini suggestions fit the task, and the free tier marks what it cannot use', () => {
+  const free = buildOptions('gemini', 'main', GEMINI, 'gemini-3.8-flash', false, 'free');
+  assert.equal(free.suggested[0].id, 'gemini-3.8-flash');
+  assert.ok(free.suggested.every((o) => geminiKind(o.id) === 'chat' && !/preview/.test(o.id)));
+  assert.match(free.suggested.find((o) => o.id === 'gemini-4-carbon').note, /paid tier only/);
+  assert.equal(free.suggested.find((o) => o.id === 'gemini-4-hydrogen').note, '');
+  assert.match(free.all.find((o) => o.id === 'gemini-nano-banana-2.1').note, /paid tier only/);
+  assert.ok(geminiPaidOnly('gemini-3.1-pro-preview') && !geminiPaidOnly('gemini-3.8-flash-tts'));
+
+  const paid = buildOptions('gemini', 'main', GEMINI, 'gemini-3.8-flash', false, 'paid');
+  assert.ok(paid.suggested.every((o) => !/paid tier/.test(o.note)));
+  assert.deepEqual(buildOptions('gemini', 'stt', GEMINI, 'gemini-3.5-transcribe').suggested.map((o) => o.id), ['gemini-3.5-transcribe']);
+
+  // The app's own voice is offered next to Google's.
+  const voices = buildOptions('gemini', 'tts', GEMINI, 'gemini-3.8-flash-tts', true).suggested.map((o) => o.id);
+  assert.equal(voices[0], 'gemini-3.8-flash-tts');
+  assert.ok(voices.includes('kokoro:af_heart'));
+});
+
+test("answers from Gemini's own API are read block by block", () => {
+  const result = { steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text: 'Hello ' }, { type: 'audio', data: 'AAAA' }, { type: 'text', text: 'there. ' }] }] };
+  assert.equal(outputText(result), 'Hello there.');
+  assert.equal(outputBlocks(result, 'audio').length, 1);
+  assert.equal(outputText({}), '');
 });

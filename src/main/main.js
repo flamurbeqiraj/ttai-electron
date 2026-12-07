@@ -7,7 +7,8 @@ const { app, BrowserWindow, ipcMain, protocol, session, Menu, Tray, nativeImage,
 const OpenAI = require('openai');
 
 const { Config, DEFAULTS } = require('./config');
-const { ROLES, PROVIDERS, buildOptions, installedId, builtinVoice } = require('./providers');
+const { ROLES, PROVIDERS, buildOptions, installedId, builtinVoice, geminiPaidOnly } = require('./providers');
+const { GeminiSttSession, listGeminiModels, keyRejected } = require('./gemini');
 const { verifyUser } = require('./verify');
 const { LocalSttSession } = require('./local-speech');
 const { BuiltinVoice } = require('./builtin-voice');
@@ -22,7 +23,7 @@ const { Speaker } = require('./tts');
 const { SHELL_DESCRIPTION } = require('./shell');
 const { VisualRegistry, VISUAL_CSP, htmlDocument, imageDocument, messageDocument, exportName, standaloneHtml } = require('./visual');
 const { Phrases, readPresets } = require('./phrases');
-const { Meter, readPricing, realtimeUsage } = require('./cost');
+const { Meter, readPricing, realtimeUsage, interactionUsage } = require('./cost');
 const { Focuser } = require('./focus');
 const { matchDismiss, matchApproval, phraseKey, checkName } = require('./text');
 
@@ -134,10 +135,12 @@ function endpoint(role) {
   const target = config.resolve(role);
   if (!target.apiKey) {
     const label = ROLES.find((entry) => entry.id === role)?.label.toLowerCase();
+    const active = PROVIDERS[config.provider()];
+    if (target.provider === active.id) throw new Error(`No ${active.label} API key is set. Open settings and add your key.`);
     throw new Error(
-      config.provider() === 'openai'
-        ? 'No OpenAI API key is set. Open settings and add your key.'
-        : `${PROVIDERS[config.provider()].label} cannot do ${label}, so it uses OpenAI. Open settings and add your key.`,
+      active.id === 'gemini'
+        ? `Gemini's free tier does not include ${label}. Switch to the paid tier in settings, or add an OpenAI key (choose OpenAI there to enter it).`
+        : `${active.label} cannot do ${label}, so it uses OpenAI. Open settings and add your key.`,
     );
   }
   const id = `${target.baseURL}|${target.apiKey}`;
@@ -148,12 +151,20 @@ function endpoint(role) {
 function friendlyError(error) {
   const status = error?.status;
   const provider = PROVIDERS[config.provider()];
-  const name = provider.local ? `${provider.label} or OpenAI` : 'OpenAI';
-  if (status === 401) return 'OpenAI rejected the API key. Open settings and enter a valid key.';
-  if (status === 429) return 'OpenAI reports a rate limit or exhausted quota. Check your plan and billing.';
-  if (status === 404 || status === 400) return `${name} rejected the request: ${error.message}`;
+  const cloud = provider.local ? 'OpenAI' : provider.label;
+  const name = provider.local ? `${provider.label} or OpenAI` : cloud;
+  if (status === 401 || (provider.id === 'gemini' && keyRejected(error))) return `${cloud} rejected the API key. Open settings and enter a valid key.`;
+  if (status === 429) {
+    // "limit: 0 requests per day on Free Tier": the model is not part of the free tier at all.
+    if (provider.id === 'gemini' && /limit: 0\b/i.test(String(error?.message))) return "That model is not part of Gemini's free tier. Pick another one in settings, or use the paid tier.";
+    return provider.id === 'gemini' && config.geminiTier() === 'free'
+      ? "Gemini's free tier limit is reached. Wait a minute, pick a lighter model, or switch to the paid tier in settings."
+      : `${cloud} reports a rate limit or exhausted quota. Check your plan and billing.`;
+  }
+  if (status === 503) return `${cloud} is overloaded right now. Try again in a moment, or pick another model in settings.`;
+  if (status === 404 || status === 400 || status === 403) return `${name} rejected the request: ${error.message}`;
   if (error?.name === 'APIConnectionError' || /fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT/i.test(String(error?.message))) {
-    return provider.local ? `${name} could not be reached. Is ${provider.label} running?` : 'OpenAI could not be reached. Check your internet connection.';
+    return provider.local ? `${name} could not be reached. Is ${provider.label} running?` : `${cloud} could not be reached. Check your internet connection.`;
   }
   return error?.message || 'Something went wrong.';
 }
@@ -175,6 +186,10 @@ async function listModels(provider, refresh) {
       if (!apiKey) throw new Error('add your API key to list its models');
       const probe = new OpenAI({ apiKey, baseURL: config.values.apiBaseUrl, maxRetries: 0, timeout: 15_000 });
       for await (const model of probe.models.list()) result.models.push({ id: model.id, created: Number(model.created) || 0 });
+    } else if (provider === 'gemini') {
+      const apiKey = config.getKey('gemini');
+      if (!apiKey) throw new Error('add your API key to list its models');
+      result.models = await listGeminiModels(String(config.values.gemini.baseUrl).replace(/\/+$/, ''), apiKey);
     } else {
       const base = String(config.values.local[provider].baseUrl).replace(/\/+$/, '');
       const response = await fetch(`${base}/models`, { signal: AbortSignal.timeout(LOCAL_LIST_TIMEOUT_MS) });
@@ -184,7 +199,7 @@ async function listModels(provider, refresh) {
     }
     result.online = true;
   } catch (error) {
-    result.error = provider === 'openai' ? friendlyError(error) : 'not running';
+    result.error = PROVIDERS[provider].local ? 'not running' : provider === 'gemini' && keyRejected(error) ? 'Gemini rejected the API key' : friendlyError(error);
   }
   // A failure is not remembered, so starting the server and reopening settings is enough.
   if (result.online) modelLists.set(provider, result);
@@ -201,10 +216,14 @@ async function settingsPayload(refresh = false) {
       lists[id] = await listModels(id, refresh);
     }),
   );
+  const tier = config.geminiTier();
   return {
     provider: active,
-    hasKey: Boolean(config.getKey()),
-    keyMask: config.keyMask(),
+    ...keyState(),
+    // Tasks the chosen provider cannot do are borrowed from OpenAI, which needs its own key.
+    openaiKey: Boolean(config.getKey('openai')),
+    // Gemini only: whether the key's project is on the free or the paid tier.
+    tier: active === 'gemini' ? tier : '',
     canListen: canListen(),
     providers: Object.values(PROVIDERS).map((provider) => ({
       id: provider.id,
@@ -217,7 +236,9 @@ async function settingsPayload(refresh = false) {
     })),
     roles: targets.map(({ role, target }) => {
       const ids = lists[target.provider].models.map((model) => model.id);
-      const fallback = target.local ? DEFAULTS.local[target.provider].models[role.id] : DEFAULTS.models[role.id];
+      // A local server: its models are downloaded by hand, and it lists them under its own names.
+      const server = PROVIDERS[target.provider].local;
+      const fallback = server ? DEFAULTS.local[target.provider].models[role.id] : target.provider === 'gemini' ? DEFAULTS.gemini.models[role.id] : DEFAULTS.models[role.id];
       // The app's own voice, which needs no server.
       const builtin = Boolean(target.local && role.id === 'tts' && builtinVoice(target.model));
       return {
@@ -226,17 +247,32 @@ async function settingsPayload(refresh = false) {
         hint: role.hint,
         provider: target.provider,
         providerLabel: builtin ? 'Built in' : PROVIDERS[target.provider].label,
-        // The chosen local server cannot do this task, so it stays on OpenAI.
+        // The chosen provider cannot do this task, so it stays on OpenAI.
         borrowed: target.provider !== active,
+        cloud: !server,
+        // Chosen on Gemini's free tier, which cannot call it.
+        paidOnly: target.provider === 'gemini' && !builtin && tier === 'free' && geminiPaidOnly(target.model),
         value: target.model,
         // Set when the server is reachable and does not have the chosen model.
         missing: builtin
           ? !voiceEngine.ready()
-          : lists[target.provider].online && !(target.local ? installedId(target.provider, target.model, ids) : ids.includes(target.model)),
-        allTitle: target.local ? 'Downloaded' : 'All models',
-        ...buildOptions(target.provider, role.id, lists[target.provider].models, fallback, voiceEngine.ready()),
+          : lists[target.provider].online && !(server ? installedId(target.provider, target.model, ids) : ids.includes(target.model)),
+        allTitle: server ? 'Downloaded' : 'All models',
+        ...buildOptions(target.provider, role.id, lists[target.provider].models, fallback, voiceEngine.ready(), tier),
       };
     }),
+  };
+}
+
+/** The API key the settings show: OpenAI's, or Gemini's while Gemini is chosen. */
+function keyState() {
+  const provider = config.keyProvider();
+  return {
+    keyProvider: provider,
+    keyLabel: PROVIDERS[provider].label,
+    hasKey: Boolean(config.getKey(provider)),
+    keyHint: config.keyHint(provider),
+    keyMask: config.keyMask(provider),
   };
 }
 
@@ -246,7 +282,7 @@ function prepareVoice() {
   if (target.local && builtinVoice(target.model)) voiceEngine.prepare().catch((error) => console.warn(`[voice] ${error.message}`));
 }
 
-/** Listening needs somewhere to send the audio: a local server or an OpenAI key. */
+/** Listening needs somewhere to send the audio: a local server or an API key. */
 function canListen() {
   return Boolean(config.resolve('stt').apiKey);
 }
@@ -425,7 +461,9 @@ function createWindow() {
       if (input.key === 'Enter' || input.key === 'Escape') {
         event.preventDefault();
         const armed = Date.now() >= approval.armedAt;
-        if (plain && armed && !input.isAutoRepeat && win.isFocused()) approval.finish(input.key === 'Enter', `${input.key} key`);
+        // Shift+Enter allows this command and the rest of the request.
+        const all = input.key === 'Enter' && input.shift && !input.control && !input.alt && !input.meta;
+        if ((plain || all) && armed && !input.isAutoRepeat && win.isFocused()) approval.finish(input.key === 'Enter', all ? 'Shift+Enter' : `${input.key} key`, all);
       }
       return;
     }
@@ -462,8 +500,18 @@ function createWindow() {
 // ---------------------------------------------------------------------------
 // Command approval
 
-function requestApproval({ command, reason }, signal) {
+/**
+ * Asks the user whether a command may run. `owner` is the request it belongs to:
+ * once the user has allowed all of its commands ("confirm all", Shift+Enter),
+ * the rest run without a prompt. The next request asks again.
+ */
+function requestApproval({ command, reason }, signal, owner) {
   return new Promise((resolve) => {
+    if (owner.autoApprove && !signal.aborted) {
+      console.log(`[approval] allowed (all commands of this request): ${command.slice(0, 120)}`);
+      resolve(true);
+      return;
+    }
     approval?.finish(false, 'replaced by another command');
     const id = ++approvalSeq;
     const onAbort = () => {
@@ -472,12 +520,15 @@ function requestApproval({ command, reason }, signal) {
     approval = {
       id,
       armedAt: Date.now() + APPROVAL_ARM_MS,
-      finish(allowed, how) {
+      /** `all`: also allow every further command of this request. */
+      finish(allowed, how, all = false) {
         approval = null;
-        console.log(`[approval] ${allowed ? 'allowed' : 'denied'} (${how}): ${command.slice(0, 120)}`);
+        const everything = allowed && all;
+        if (everything) owner.autoApprove = true;
+        console.log(`[approval] ${allowed ? 'allowed' : 'denied'}${everything ? ', and all further commands of this request' : ''} (${how}): ${command.slice(0, 120)}`);
         signal.removeEventListener('abort', onAbort);
         if (win && !win.isDestroyed()) win.setAlwaysOnTop(false);
-        send('approval:hide', { id, allowed });
+        send('approval:hide', { id, allowed, all: everything });
         resolve(allowed);
       },
     };
@@ -493,7 +544,7 @@ function requestApproval({ command, reason }, signal) {
  * remembered when it turns out to mean allow or deny.
  */
 async function hearApproval(text, pending, ui, signal) {
-  const sets = { confirm: phrases.set('confirm'), cancel: phrases.set('cancel') };
+  const sets = { confirm: phrases.set('confirm'), cancel: phrases.set('cancel'), confirm_all: phrases.set('confirm_all') };
   const heard = matchApproval(text, config.values.wakePhrase, sets);
   let intent = heard.intent;
   let learned = false;
@@ -508,7 +559,7 @@ async function hearApproval(text, pending, ui, signal) {
   // Like a key press, a spoken answer only counts once the prompt has been up for a moment.
   const wait = pending.armedAt - Date.now();
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-  if (approval === pending) pending.finish(intent === 'confirm', `voice: "${text}"`);
+  if (approval === pending) pending.finish(intent !== 'cancel', `voice: "${text}"`, intent === 'confirm_all');
 }
 
 // ---------------------------------------------------------------------------
@@ -620,7 +671,9 @@ async function startTurn(text, cost) {
   cancelTurn();
   const id = ++turnSeq;
   const abort = new AbortController();
-  turn = { id, abort, meter: cost };
+  // `autoApprove`: the user allowed all commands of this request; it ends with the request.
+  const request = { id, abort, meter: cost, autoApprove: false };
+  turn = request;
   // The helper that hands the keyboard to a command prompt takes a second to start.
   focuser.warm();
   const active = () => turn?.id === id;
@@ -634,7 +687,7 @@ async function startTurn(text, cost) {
     },
     visual: (visual) => emit('turn:visual', presentVisual(visual)),
     save: async (folder) => emit('turn:saved', await saveCurrentVisual(folder)),
-    approve: (request) => requestApproval(request, abort.signal),
+    approve: (command) => requestApproval(command, abort.signal, request),
     execStart: (payload) => {
       // The command's output takes the display over from whatever was shown.
       currentVisual = null;
@@ -644,6 +697,7 @@ async function startTurn(text, cost) {
     execEnd: (payload) => emit('turn:exec-end', payload),
     memory: (payload) => emit('turn:memory', payload),
     usage: (call) => charge(cost, call),
+    notice: (text) => emit('turn:notice', { text }),
     cost: () => {
       const { usd, unpriced, tokensIn, tokensOut } = cost.summary();
       return { usd, unpriced, tokensIn, tokensOut };
@@ -685,11 +739,11 @@ function toBuffer(data) {
   return Buffer.alloc(0);
 }
 
-function modelWarnings(available) {
+function modelWarnings(available, provider) {
   const warnings = [];
   for (const role of ROLES) {
     const target = config.resolve(role.id);
-    if (target.local) continue;
+    if (target.local || target.provider !== provider) continue;
     const model = available.get(target.model);
     if (!model) warnings.push(`Model "${target.model}" (${role.label.toLowerCase()}) is not available to this key.`);
     else if (model.shutdown_date) warnings.push(`Model "${target.model}" (${role.label.toLowerCase()}) will be shut down on ${model.shutdown_date}.`);
@@ -741,12 +795,10 @@ function registerIpc() {
       named: config.named(),
       endSilenceMs: cfg.endSilenceMs,
       listenTimeoutMs: cfg.listenTimeoutMs,
-      hasKey: Boolean(config.getKey()),
+      ...keyState(),
       canListen: canListen(),
       voiceApproval: cfg.voiceApproval !== false,
       idleHideMs: Math.max(0, Number(cfg.idleHideSec) || 0) * 1000,
-      keyHint: config.keyHint(),
-      keyMask: config.keyMask(),
       dbOnline: store.online,
       wakeModelUrl: fs.existsSync(path.join(ASSETS_DIR, WAKE_MODEL)) ? `${APP_ORIGIN}/assets/${WAKE_MODEL}` : null,
       configError: config.loadError,
@@ -756,31 +808,39 @@ function registerIpc() {
   ipcMain.handle('key:set', async (event, rawKey) => {
     if (!trusted(event) || !settingsUnlocked) return { ok: false, message: 'Not allowed.' };
     const key = String(rawKey || '').trim();
-    if (!/^sk-[\w-]{16,}$/.test(key)) return { ok: false, message: 'That does not look like an OpenAI key (sk-…).' };
+    const provider = config.keyProvider();
+    const label = PROVIDERS[provider].label;
+    if (provider === 'openai' && !/^sk-[\w-]{16,}$/.test(key)) return { ok: false, message: 'That does not look like an OpenAI key (sk-…).' };
+    if (provider === 'gemini' && (!/^[\w.-]{20,}$/.test(key) || key.startsWith('sk-'))) return { ok: false, message: 'That does not look like a Gemini API key (from aistudio.google.com/apikey).' };
     const warnings = [];
     try {
-      const probe = new OpenAI({ apiKey: key, baseURL: config.values.apiBaseUrl, maxRetries: 0, timeout: 15_000 });
       const available = new Map();
-      for await (const model of probe.models.list()) available.set(model.id, model);
-      modelLists.set('openai', { at: Date.now(), online: true, error: '', models: [...available.values()].map((model) => ({ id: model.id, created: Number(model.created) || 0 })) });
-      warnings.push(...modelWarnings(available));
+      if (provider === 'gemini') {
+        for (const model of await listGeminiModels(String(config.values.gemini.baseUrl).replace(/\/+$/, ''), key)) available.set(model.id, model);
+      } else {
+        const probe = new OpenAI({ apiKey: key, baseURL: config.values.apiBaseUrl, maxRetries: 0, timeout: 15_000 });
+        for await (const model of probe.models.list()) available.set(model.id, model);
+      }
+      modelLists.set(provider, { at: Date.now(), online: true, error: '', models: [...available.values()].map((model) => ({ id: model.id, created: Number(model.created) || 0 })) });
+      warnings.push(...modelWarnings(available, provider));
     } catch (error) {
-      if (error?.status === 401) return { ok: false, message: 'OpenAI rejected this key.' };
+      if (error?.status === 401 || (provider === 'gemini' && keyRejected(error))) return { ok: false, message: `${label} rejected this key.` };
       warnings.push(`The key could not be verified right now (${friendlyError(error)})`);
     }
-    const remembered = await config.setKey(key);
+    const remembered = await config.setKey(key, provider);
     clients.clear();
     if (!remembered) warnings.push('Secure storage is unavailable, so the key is kept for this session only.');
-    return { ok: true, keyHint: config.keyHint(), keyMask: config.keyMask(), warnings };
+    return { ok: true, ...keyState(), canListen: canListen(), warnings };
   });
 
   // The stored key only leaves the main process after Windows has confirmed
   // (Hello PIN / fingerprint / face, or the account password) who is asking.
   ipcMain.handle('key:reveal', async (event) => {
     if (!trusted(event)) return { ok: false, message: 'Not allowed.' };
-    const key = config.getKey();
+    const provider = config.keyProvider();
+    const key = config.getKey(provider);
     if (!key) return { ok: false, message: 'No key is stored.' };
-    const result = await confirmUser('show your OpenAI API key', {
+    const result = await confirmUser(`show your ${PROVIDERS[provider].label} API key`, {
       canceled: 'Not shown: the Windows check was cancelled.',
       unsupported: 'Showing the key needs Windows Hello or a Windows password, which this system does not offer.',
       failed: 'Not shown: Windows could not verify it is you.',
@@ -962,6 +1022,18 @@ function registerIpc() {
     return settingsPayload();
   });
 
+  // Gemini: the key's project is on the free tier (no cost, no pictures or web search) or the paid one.
+  ipcMain.handle('settings:tier', async (event, tier) => {
+    if (!trusted(event) || !settingsUnlocked) return null;
+    try {
+      if (tier !== 'free' && tier !== 'paid') throw new Error('Unknown tier.');
+      config.save({ gemini: { tier } });
+    } catch (error) {
+      return { ...(await settingsPayload()), error: error.message };
+    }
+    return settingsPayload();
+  });
+
   ipcMain.handle('settings:model', async (event, change) => {
     if (!trusted(event) || !settingsUnlocked) return null;
     try {
@@ -1010,9 +1082,10 @@ function registerIpc() {
 
     // A spoken answer is judged on everything that was said, the name included.
     const session = { languages: cfg.languages, wakePhrase: cfg.wakePhrase, requireWake: mode === 'wake', verbatim: mode === 'approval', model: target.model };
-    const current = target.local
-      ? new LocalSttSession({ ...session, baseURL: target.baseURL })
-      : new SttSession({ ...session, apiKey: target.apiKey, apiBaseUrl: target.baseURL });
+    let current;
+    if (target.local) current = new LocalSttSession({ ...session, baseURL: target.baseURL });
+    else if (target.provider === 'gemini') current = new GeminiSttSession({ ...session, nativeURL: target.nativeURL, apiKey: target.apiKey });
+    else current = new SttSession({ ...session, apiKey: target.apiKey, apiBaseUrl: target.baseURL });
     stt = current;
     const pending = approval;
     const owner = turn;
@@ -1023,9 +1096,9 @@ function registerIpc() {
       if (settled) return;
       settled = true;
       if (stt === current) stt = null;
-      const call = { role: 'stt', label: wanted ? 'Listening' : 'False wake-ups', model: target.model, local: target.local, usage: { seconds: current.seconds() } };
+      const call = { role: 'stt', label: wanted ? 'Listening' : 'False wake-ups', model: target.model, local: target.local, free: target.free, usage: { seconds: current.seconds() } };
       if (wanted || mode === 'approval') charge(cost, call);
-      else if (!target.local && current.seconds() > 0) strayCalls.push(call);
+      else if (!target.free && current.seconds() > 0) strayCalls.push(call);
     };
 
     current.on('verified', () => {
@@ -1120,20 +1193,24 @@ async function start() {
   phrases = new Phrases(readPresets(path.join(ASSETS_DIR, 'phrases.json')), store);
   const memory = new Memory(store, async (texts) => {
     const target = endpoint('embedding');
-    // Local servers answer with plain numbers; asking for them avoids the SDK's base64 decoding.
-    const result = await target.client.embeddings.create({ model: target.model, input: texts, ...(target.local ? { encoding_format: 'float' } : {}) });
-    charge(turn?.meter, { role: 'embedding', model: target.model, local: target.local, usage: { input: Number(result.usage?.prompt_tokens) || 0 } });
+    // Local servers and Gemini answer with plain numbers; asking for them avoids the SDK's base64 decoding.
+    const result = await target.client.embeddings.create({ model: target.model, input: texts, ...(target.chat ? { encoding_format: 'float' } : {}) });
+    charge(turn?.meter, { role: 'embedding', model: target.model, local: target.local, free: target.free, usage: { input: Number(result.usage?.prompt_tokens) || 0 } });
     return result.data.map((entry) => entry.embedding);
   });
-  brain = new Brain({ config: () => config.values, endpoint, store, memory, media });
+  brain = new Brain({ config: () => config.values, endpoint, store, memory, media, toPng: (data) => nativeImage.createFromBuffer(data).toPNG() });
   speaker = new Speaker(
     () => {
       const target = endpoint('tts');
-      return { local: target.local, apiKey: target.apiKey, apiBaseUrl: target.baseURL, baseURL: target.baseURL, model: target.model, voice: config.values.voice, engine: voiceEngine };
+      const voice = target.provider === 'gemini' ? target.voice : config.values.voice;
+      return { provider: target.provider, local: target.local, free: target.free, apiKey: target.apiKey, apiBaseUrl: target.baseURL, baseURL: target.baseURL, nativeURL: target.nativeURL, model: target.model, voice, engine: voiceEngine };
     },
     (type, payload) => send(type, payload),
     // Speaking continues after the turn has ended; it still belongs to that request.
-    (call) => charge(meter, { role: 'tts', model: call.model, local: call.local, usage: call.usage ? realtimeUsage(call.usage) : {} }),
+    (call) => {
+      const usage = !call.usage ? {} : call.provider === 'gemini' ? interactionUsage(call.usage) : realtimeUsage(call.usage);
+      charge(meter, { role: 'tts', model: call.model, local: call.local, free: call.free, usage });
+    },
   );
 
   protocol.handle('app', handleAppRequest);

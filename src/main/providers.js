@@ -21,9 +21,24 @@ const OPENAI_MODELS = {
   image: 'gpt-image-2.6-flare',
 };
 
+// Google's Gemini API. Free-tier keys can use everything but pictures and web search.
+const GEMINI_MODELS = {
+  main: 'gemini-3.8-flash',
+  router: 'gemini-3.5-flash-lite',
+  stt: 'gemini-3.5-transcribe',
+  tts: 'gemini-3.8-flash-tts',
+  embedding: 'gemini-embedding-2',
+  image: 'gemini-3.1-flash-lite-image',
+};
+const GEMINI_DEFAULTS = { tier: 'free', voice: 'Kore', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', models: GEMINI_MODELS };
+// Tried in this order when Google answers that the chosen model is overloaded (HTTP 503).
+const GEMINI_FALLBACKS = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+// Models a free-tier key cannot call.
+const GEMINI_PAID_ONLY = /carbon|neon|image|banana|(^|-)pro(-|$)/i;
+
 // The voice that runs inside the app (Kokoro, see builtin-voice.js), so speaking
 // needs no speech API on the local server. Written like a model with a tag:
-// "kokoro:<voice>". Offered with every local server.
+// "kokoro:<voice>". Offered with every local server, and with Gemini.
 const BUILTIN_VOICE_DEFAULT = 'af_heart';
 const BUILTIN_VOICES = [
   { id: 'kokoro:af_heart', note: 'built in · American, female', builtin: true },
@@ -41,12 +56,14 @@ function builtinVoice(model) {
 }
 
 /**
- * `roles` are the tasks that stay on this PC with a local server (the voice is
- * the app's own); every other task keeps using OpenAI. `suggested` lists good
+ * `roles` are the tasks a provider can serve; with a local server they stay on
+ * this PC (the voice is the app's own) and every other task keeps using OpenAI. `suggested` lists good
  * models per task, best first.
  */
 const PROVIDERS = {
   openai: { id: 'openai', label: 'OpenAI', local: false, roles: ROLE_IDS },
+  // `freeRoles`: what a free-tier key can do; the rest stays on OpenAI until the tier is "paid".
+  gemini: { id: 'gemini', label: 'Gemini', local: false, roles: ROLE_IDS, freeRoles: ROLE_IDS.filter((role) => role !== 'image') },
   ollama: {
     id: 'ollama',
     label: 'Ollama',
@@ -133,6 +150,22 @@ function openaiKind(id) {
   return 'chat';
 }
 
+/** What a Gemini model id is for, judged by its name. */
+function geminiKind(id) {
+  const name = String(id).toLowerCase();
+  if (/embed/.test(name)) return 'embedding';
+  if (/image|imagen|banana/.test(name)) return 'image';
+  if (/tts/.test(name)) return 'tts';
+  if (/live|native-audio|veo|lyria|genie|omni|decision|robotics|computer|aqa|learnlm|gemma|research/.test(name)) return 'other';
+  if (/transcribe/.test(name)) return 'stt';
+  return /^gemini/.test(name) ? 'chat' : 'other';
+}
+
+/** True for a Gemini model that needs the paid tier. */
+function geminiPaidOnly(id) {
+  return GEMINI_PAID_ONLY.test(String(id));
+}
+
 const ROLE_KIND = { main: 'chat', router: 'chat', stt: 'stt', tts: 'tts', embedding: 'embedding', image: 'image' };
 const SMALL_MODEL = /mini|nano|small|lite|luna|flash/i;
 const SNAPSHOT = /\d{4}-\d{2}-\d{2}|preview|latest/i;
@@ -156,10 +189,10 @@ function installedId(provider, wanted, ids) {
   return ids.find((id) => id.split('/').pop().startsWith(name)) || null;
 }
 
-function openaiSuggestions(role, sorted, fallback) {
+function cloudSuggestions(kindOf, role, sorted, fallback) {
   const kind = ROLE_KIND[role];
   const available = new Set(sorted.map((model) => model.id));
-  const fitting = sorted.filter((model) => openaiKind(model.id) === kind && !SNAPSHOT.test(model.id));
+  const fitting = sorted.filter((model) => kindOf(model.id) === kind && !SNAPSHOT.test(model.id));
   // The router wants a small model, the main model a full-size one.
   const preferSmall = role === 'router';
   const ranked = kind === 'chat' ? [...fitting.filter((m) => SMALL_MODEL.test(m.id) === preferSmall), ...fitting.filter((m) => SMALL_MODEL.test(m.id) !== preferSmall)] : fitting;
@@ -182,21 +215,33 @@ function openaiSuggestions(role, sorted, fallback) {
  * @param {{ id: string, created?: number }[]} models  what the server lists (empty when unreachable)
  * @param {string} fallback  the built-in default for this task
  * @param {boolean} [voiceReady]  whether the built-in voice has been downloaded
+ * @param {string} [tier]  Gemini only: 'free' marks the models that need the paid tier
  * @returns {{ suggested: object[], all: object[] }}
  */
-function buildOptions(provider, role, models, fallback, voiceReady = false) {
+function buildOptions(provider, role, models, fallback, voiceReady = false, tier = 'paid') {
   const sorted = [...(models || [])].sort(byRelease);
   const all = sorted.map((model) => ({ id: model.id, note: '', installed: true, date: releaseDate(model.created) }));
-  if (provider === 'openai') return { suggested: openaiSuggestions(role, sorted, fallback), all };
+  if (provider === 'openai') return { suggested: cloudSuggestions(openaiKind, role, sorted, fallback), all };
+  const builtin = (entry) =>
+    voiceReady
+      ? { id: entry.id, note: entry.note, installed: true, date: '' }
+      : { id: entry.id, note: `${entry.note} · downloads when chosen (90 MB)`, installed: false, date: '' };
+  if (provider === 'gemini') {
+    const suggested = cloudSuggestions(geminiKind, role, sorted, fallback);
+    // The app's own voice works here too: it costs nothing and uses none of the free tier's allowance.
+    if (role === 'tts') suggested.push(...BUILTIN_VOICES.map(builtin));
+    if (tier === 'free') {
+      for (const entry of [...suggested, ...all]) {
+        if (geminiPaidOnly(entry.id)) entry.note = [entry.note, 'paid tier only'].filter(Boolean).join(' · ');
+      }
+    }
+    return { suggested, all };
+  }
 
   const spec = PROVIDERS[provider];
   const ids = sorted.map((model) => model.id);
   const suggested = (spec.suggested[role] || []).map((entry) => {
-    if (entry.builtin) {
-      return voiceReady
-        ? { id: entry.id, note: entry.note, installed: true, date: '' }
-        : { id: entry.id, note: `${entry.note} · downloads when chosen (90 MB)`, installed: false, date: '' };
-    }
+    if (entry.builtin) return builtin(entry);
     const found = installedId(provider, entry.id, ids);
     return found
       ? { id: found, note: entry.note, installed: true, date: '' }
@@ -205,4 +250,4 @@ function buildOptions(provider, role, models, fallback, voiceReady = false) {
   return { suggested, all };
 }
 
-module.exports = { ROLES, ROLE_IDS, PROVIDERS, OPENAI_MODELS, LOCAL_DEFAULTS, buildOptions, openaiKind, byRelease, installedId, builtinVoice };
+module.exports = { ROLES, ROLE_IDS, PROVIDERS, OPENAI_MODELS, LOCAL_DEFAULTS, GEMINI_DEFAULTS, GEMINI_FALLBACKS, buildOptions, openaiKind, geminiKind, geminiPaidOnly, byRelease, installedId, builtinVoice };

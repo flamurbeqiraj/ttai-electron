@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Changelog - TTAI</title>
+    <meta name="description" content="What changed in each version of TTAI (Talk To AI), the voice-first desktop assistant for Windows." />
+    <meta name="theme-color" content="#04050a" />
+    <link rel="icon" href="icon.png" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <div class="backdrop"></div>
+
+    <nav class="top">
+      <a class="mark" href="./"><img src="icon.png" alt="" width="26" height="26" /><span>TTAI</span></a>
+      <div class="links">
+        <a href="./#how">How it works</a>
+        <a href="./#install">Install</a>
+        <a href="./#using">Using it</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="https://github.com/flamurbeqiraj/ttai-electron">GitHub</a>
+      </div>
+    </nav>
+
+    <main class="changelog">
+      <span class="label">Changelog</span>
+      <h1>What changed, version by version</h1>
+      <p>The newest version is at the top. Inside the app, the arrow in the top-left corner shows the version you run and installs a newer one. Installers for every version are on the <a href="https://github.com/flamurbeqiraj/ttai-electron/releases">releases page</a>.</p>
+
+      <article class="release" id="v1.2.0">
+        <header>
+          <h2>1.2.0</h2>
+          <time datetime="2026-12-07">7 December 2026</time>
+        </header>
+
+        <h3>New</h3>
+        <ul>
+          <li><b>Google Gemini.</b> Next to OpenAI, Ollama and LM Studio, the models can now run on Gemini with your own Google API key. A switch says whether the key is on Google's <b>free tier</b> or <b>paid tier</b>. On the free tier nothing is billed; answers, listening, the voice and memory work, while pictures and web search need the paid tier (pictures stay on OpenAI if you have a key there). On the paid tier everything runs on Gemini, including Google Search for current facts, and the cost line shows Google's prices.</li>
+          <li><b>Confirm all.</b> When a job takes several commands, press <b>Shift+Enter</b> or say <q>confirm all</q> with the assistant's name (<q>yes to all</q>, <q>allow everything</q> and similar work too). Every further command of that request then runs without another prompt. Each command is still shown as it runs, and the next request asks for permission again.</li>
+          <li><b>Stop button.</b> Whenever the assistant is listening, thinking, running a command or speaking, a stop button is on screen. It does what Esc does, and it also ends a command that is still running.</li>
+          <li><b>Update button.</b> The arrow in the top-left corner looks for a newer version on GitHub, downloads the installer, checks it against the size and SHA-256 GitHub publishes, installs it and restarts the app. The app also looks by itself after it starts and twice a day; nothing is installed until you press the button.</li>
+          <li><b>A built-in local voice.</b> With Ollama or LM Studio (and optionally with Gemini) the assistant speaks with Kokoro, a small speech model that runs on your processor inside the app. It is downloaded once (90 MB) when first chosen. LM Studio setups can speak locally for the first time.</li>
+        </ul>
+
+        <h3>Changed</h3>
+        <ul>
+          <li>When Gemini reports that the chosen model is overloaded, the request is answered by the next Gemini model in line, and a note on screen says which one.</li>
+          <li>Each cloud provider has its own stored key. The key field in settings shows the key of the provider that is chosen.</li>
+          <li>The cost line says <q>free</q> for Gemini's free tier and <q>local &middot; free</q> for models on your PC.</li>
+          <li>Error messages name the provider that failed and say what to do about a rejected key, a reached limit or an overloaded model.</li>
+        </ul>
+
+        <h3>Good to know</h3>
+        <ul>
+          <li>With Gemini, your words appear when you stop talking instead of while you speak, and the answer is spoken once its whole audio has arrived.</li>
+          <li>Version 1.1.0 has no update button yet. To get 1.2.0, download the installer once and run it over the installed app; your settings, key, history and memories are kept.</li>
+        </ul>
+      </article>
+
+      <article class="release" id="v1.1.0">
+        <header>
+          <h2>1.1.0</h2>
+          <time datetime="2026-12-04">4 December 2026</time>
+          <span class="state">first public release</span>
+        </header>
+
+        <h3>New</h3>
+        <ul>
+          <li><b>A name of your own.</b> The first start asks <q>What do you want to call me?</q>. The name becomes the wake phrase (<q>Hey Nova</q>) and is checked against the words the offline wake-word listener knows.</li>
+          <li><b>Protected settings and history.</b> Both open only after Windows has confirmed it is you (Windows Hello or your account password), and lock again when closed.</li>
+          <li><b>Settings in three tabs:</b> Name, AI (provider, API key, one model per task) and Memory.</li>
+          <li><b>Memory editor.</b> Everything the assistant has kept can be read, corrected, added to and deleted.</li>
+          <li><b>Saved pictures and pages.</b> Generated pictures are kept, so the history can show them again and download them. A save button exports what is on screen, and <q>save it to the desktop</q> does the same by voice.</li>
+          <li><b>Windows installer</b> (<code>TTAI-Setup.exe</code>), this website, and a <b>How it works</b> guide inside the app behind the question mark.</li>
+          <li><b>Local models</b> through Ollama or LM Studio, with OpenAI for the tasks a local server has no API for.</li>
+          <li>Voice answers to command prompts (<q>confirm</q> / <q>cancel</q> with the name), the cost of each request at the top of the window, and the window going back to the tray when nothing is going on.</li>
+        </ul>
+      </article>
+    </main>
+
+    <footer>
+      <a class="download" href="https://github.com/flamurbeqiraj/ttai-electron/releases/latest/download/TTAI-Setup.exe">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" /></svg>
+        Download TTAI for Windows
+      </a>
+      <p>
+        <a href="./">Home</a> &middot;
+        <a href="https://github.com/flamurbeqiraj/ttai-electron">Source on GitHub</a> &middot;
+        <a href="https://github.com/flamurbeqiraj/ttai-electron/releases">All releases</a> &middot;
+        <a href="https://github.com/flamurbeqiraj/ttai-electron/issues">Report a problem</a>
+      </p>
+    </footer>
+  </body>
+</html>

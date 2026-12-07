@@ -364,8 +364,9 @@ body[data-focus="content"] #status {
 
 .keys {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 38px;
+  gap: 14px 38px;
   margin-top: 26px;
   transition: opacity 0.35s;
 }
@@ -391,6 +392,23 @@ body[data-focus="content"] #status {
 
 .key img {
   height: 46px;
+}
+
+/* A key drawn in text, next to a key picture: "Shift" + Enter. */
+.key .cap {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  margin-right: -4px;
+  padding: 0 13px;
+  border: 1px solid rgba(138, 148, 184, 0.55);
+  border-bottom-width: 3px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 10.5px;
+  letter-spacing: 0.2em;
 }
 
 .key[role="button"] {
@@ -1099,6 +1117,56 @@ textarea.field {
   font-size: 11px;
   color: rgba(138, 148, 184, 0.7);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- the stop button: ends listening, the request or the answer ------------------ */
+
+#stop {
+  position: fixed;
+  left: 50%;
+  bottom: 46px;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 18px 9px 14px;
+  border: 1px solid rgba(255, 107, 129, 0.35);
+  border-radius: 999px;
+  background: rgba(8, 10, 22, 0.78);
+  backdrop-filter: blur(10px);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  cursor: pointer;
+  animation: fade 0.4s both;
+  transition: color 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+
+#stop[hidden] {
+  display: none;
+}
+
+#stop svg {
+  color: var(--bad);
+}
+
+#stop:hover,
+#stop:focus-visible {
+  color: #fff;
+  border-color: rgba(255, 107, 129, 0.8);
+  box-shadow: 0 0 18px rgba(255, 107, 129, 0.25);
+  outline: none;
+}
+
+/* With something on the display it sits in the corner, above the save button. */
+body[data-focus="content"] #stop {
+  left: auto;
+  right: 22px;
+  bottom: 90px;
+  transform: none;
 }
 
 /* ---- the save button on the display -------------------------------------------- */

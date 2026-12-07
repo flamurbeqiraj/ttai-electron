@@ -54,6 +54,8 @@ const state = {
   approval: false,
   approvalAt: 0,
   approvalNote: '',
+  // The user allowed every command of the request being worked on.
+  autoConfirm: false,
   windowFocused: document.hasFocus(),
   notice: '',
 };
@@ -97,7 +99,7 @@ function currentMode() {
 
 function idleHint() {
   if (state.hasContent || !state.info || !state.info.named) return '';
-  if (!state.info.canListen) return 'add your OpenAI key in settings';
+  if (!state.info.canListen) return `add your ${state.info.keyLabel || 'OpenAI'} key in settings`;
   if (!state.micReady) return 'waiting for the microphone';
   if (state.wake === 'ready') return `say “${wakeWords(state.info.wakePhrase)}”`;
   if (state.wake === 'loading') return 'waking up…';
@@ -152,8 +154,11 @@ function render() {
 
   const flags = [];
   if (state.info && !state.info.dbOnline) flags.push('memory offline');
+  if (state.autoConfirm) flags.push('confirming all commands');
   $('flags').textContent = flags.join(' · ');
   $('save-visual').hidden = !(state.saveable && focus === 'content');
+  // The command prompt has its own keys; everything else that is going on can be stopped.
+  $('stop').hidden = mode === 'idle' || state.approval;
 }
 
 function toast(text) {
@@ -376,7 +381,7 @@ function setApprovalNote(text) {
 function renderApprovalHint() {
   const name = state.info.assistantName;
   const voice = state.info.voiceApproval && state.info.canListen && state.micReady;
-  const spoken = voice ? `say “${name}, confirm” or “${name}, cancel”` : '';
+  const spoken = voice ? `say “${name}, confirm”, “${name}, confirm all” or “${name}, cancel”` : '';
   let text = spoken ? `or ${spoken}` : '';
   if (state.approvalNote) text = state.approvalNote;
   else if (!state.windowFocused) text = `this window does not have the keyboard · click it${spoken ? `, or ${spoken}` : ''}`;
@@ -390,7 +395,7 @@ function onApprovalVoice(event) {
   if (event.intent === 'checking') setApprovalNote(`heard ${said} · checking…`);
   else if (event.intent === 'none') setApprovalNote(event.named ? `heard ${said} · not a confirm or cancel phrase` : '');
   else setApprovalNote(`heard ${said}`);
-  if (event.learned) toast(`learned “${event.learned}” = ${event.intent}`);
+  if (event.learned) toast(`learned “${event.learned}” = ${event.intent.replace('_', ' ')}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -415,7 +420,7 @@ function renderCost(cost) {
     return;
   }
   const bits = [];
-  if (cost.free) bits.push('local · free');
+  if (cost.free) bits.push(cost.local ? 'local · free' : 'free');
   // A "+" marks a total that misses calls whose price is not in the table.
   else if (cost.usd > 0) bits.push(`≈ $${money(cost.usd)}${cost.unpriced.length ? ' +' : ''}`);
   else bits.push(cost.unpriced.length ? 'price unknown' : '$0');
@@ -423,7 +428,7 @@ function renderCost(cost) {
   el.textContent = bits.join(' · ');
   el.title = cost.parts
     .map((part) => {
-      const price = part.local ? 'local' : part.usd === null ? 'price unknown' : `$${money(part.usd)}`;
+      const price = part.local ? 'local' : part.free ? 'free tier' : part.usd === null ? 'price unknown' : `$${money(part.usd)}`;
       const amount = part.seconds ? `${part.seconds.toFixed(1)} s` : `${compact(part.tokensIn)} in / ${compact(part.tokensOut)} out`;
       return `${COST_LABELS[part.label] || part.label} · ${part.model} · ${amount} · ${price}`;
     })
@@ -439,7 +444,12 @@ function handleEscape() {
   else if (update.isOpen()) update.close();
   else if (history.isOpen()) history.escape();
   else if (settings.isOpen()) settings.escape();
-  else if (state.listening) stopListening();
+  else stopEverything();
+}
+
+/** Esc or the stop button: ends listening, the request being worked on (a running command included) and the voice. */
+function stopEverything() {
+  if (state.listening) stopListening();
   else if (state.turnActive || state.speaking) {
     joe.cancel();
     player.stop();
@@ -507,6 +517,8 @@ function handleEvent(event) {
       state.running = false;
       state.consoleActive = false;
       state.notice = '';
+      // Permission for all commands never carries over to another request.
+      state.autoConfirm = false;
       break;
     case 'turn:status':
       state.stage = event.stage;
@@ -538,6 +550,9 @@ function handleEvent(event) {
     case 'turn:dismissed':
       toast(event.learned ? `okay · learned “${event.learned}”` : 'okay');
       break;
+    case 'turn:notice':
+      toast(event.text.slice(0, 110));
+      break;
     case 'turn:error':
       state.notice = event.message;
       break;
@@ -545,6 +560,7 @@ function handleEvent(event) {
       state.turnActive = false;
       state.running = false;
       state.stage = '';
+      state.autoConfirm = false;
       break;
 
     case 'approval:show':
@@ -567,6 +583,10 @@ function handleEvent(event) {
       setTimeout(() => $('approval-keys').classList.remove('disarmed'), event.armMs);
       break;
     case 'approval:hide':
+      if (event.all) {
+        state.autoConfirm = true;
+        toast('allowed · no more questions for this request');
+      }
       state.approval = false;
       $('approval').hidden = true;
       wake?.listenForName(false);
@@ -722,6 +742,7 @@ async function init() {
   setInterval(checkQuiet, 1000);
   $('orb-wrap').addEventListener('click', () => startListening('manual'));
   $('save-visual').addEventListener('click', saveVisual);
+  $('stop').addEventListener('click', stopEverything);
 
   // A first start asks for a name, then for the key. Later the settings are behind
   // the Windows check, so they are not opened unasked; the hint says what is missing.

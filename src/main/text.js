@@ -125,8 +125,9 @@ function matchDismiss(text, wakePhrase, phrases) {
  * is addressed by name: "Joe, confirm", "hey Joe go ahead", "continue, Joe".
  * Denying is matched loosely; allowing needs the phrase and nothing else, so
  * background talk that merely contains the name cannot approve a command.
- * @param {{ confirm: Set<string>, cancel: Set<string> }} phrases
- * @returns {{ intent: 'confirm' | 'cancel' | null, named: boolean, candidate: string | null }}
+ * "Joe, confirm all" allows this command and the rest of the request ('confirm_all').
+ * @param {{ confirm: Set<string>, cancel: Set<string>, confirm_all?: Set<string> }} phrases
+ * @returns {{ intent: 'confirm' | 'confirm_all' | 'cancel' | null, named: boolean, candidate: string | null }}
  *   `candidate` is a short unknown phrase said with the name, worth asking the model about.
  */
 function matchApproval(text, wakePhrase, phrases) {
@@ -145,6 +146,13 @@ function matchApproval(text, wakePhrase, phrases) {
   for (const { before, after } of splits) {
     if (edgeMatch(after, phrases.cancel, false)) return { intent: 'cancel', named: true, candidate: null };
     if (politeOnly(after) && edgeMatch(before, phrases.cancel, true)) return { intent: 'cancel', named: true, candidate: null };
+  }
+  // "confirm all" before "confirm": the longer answer is the one that was meant.
+  const everything = phrases.confirm_all || new Set();
+  for (const { before, after } of splits) {
+    const count = edgeMatch(after, everything, false);
+    if (count && politeOnly(after.slice(count))) return { intent: 'confirm_all', named: true, candidate: null };
+    if (politeOnly(after) && edgeMatch(before, everything, true)) return { intent: 'confirm_all', named: true, candidate: null };
   }
   for (const { before, after } of splits) {
     const count = edgeMatch(after, phrases.confirm, false);

@@ -60,3 +60,27 @@ test('local models cost nothing', () => {
   meter.add({ role: 'main', model: 'qwen3:8b', local: true, usage: {} });
   assert.deepEqual([meter.summary().usd, meter.summary().free, meter.summary().unpriced], [0, true, []]);
 });
+
+test("Gemini's free tier costs nothing, its paid tier is priced", () => {
+  const { interactionUsage } = require('../../src/main/cost');
+  const free = new Meter(pricing);
+  free.add({ role: 'main', model: 'gemini-3.8-flash', free: true, usage: { input: 1000, output: 500 } });
+  const summary = free.summary();
+  assert.deepEqual([summary.usd, summary.free, summary.local, summary.tokensIn], [0, true, false, 1000]);
+
+  near(priceUsage(pricing, 'gemini-3.8-flash', { input: 1_000_000, output: 1_000_000 }), 4.5);
+  near(priceUsage(pricing, 'gemini-3.1-flash-lite-image', { images: 1 }), 0.0336);
+  near(priceUsage(pricing, 'gemini-3.5-flash-lite', { input: 0, searches: 2 }), 0);
+
+  // Speech: text in, audio out, each at its own rate.
+  const speech = interactionUsage({
+    total_input_tokens: 40,
+    total_output_tokens: 300,
+    total_thought_tokens: 0,
+    input_tokens_by_modality: [{ modality: 'text', tokens: 40 }],
+    output_tokens_by_modality: [{ modality: 'audio', tokens: 300 }],
+  });
+  assert.deepEqual([speech.input, speech.output, speech.audioOutput, speech.searches], [40, 0, 300, 0]);
+  near(priceUsage(pricing, 'gemini-3.8-flash-tts', speech), (40 * 0.5 + 300 * 9) / 1e6);
+  assert.equal(interactionUsage({ grounding_tool_count: [{ type: 'google_search', count: 3 }] }).searches, 3);
+});

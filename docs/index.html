@@ -18,6 +18,7 @@
         <a href="#how">How it works</a>
         <a href="#install">Install</a>
         <a href="#using">Using it</a>
+        <a href="changelog.html">Changelog</a>
         <a href="https://github.com/flamurbeqiraj/ttai-electron">GitHub</a>
       </div>
     </nav>
@@ -34,7 +35,7 @@
           </a>
           <a class="ghost" href="#install">How to install</a>
         </div>
-        <p class="meta">Version 1.1.0 &middot; Windows 10 and 11 &middot; free and open source (MIT)</p>
+        <p class="meta"><a href="changelog.html">Version 1.2.0</a> &middot; Windows 10 and 11 &middot; free and open source (MIT)</p>
       </div>
 
       <!-- A small copy of the app window. The orb is the app's own drawing code. -->
@@ -149,7 +150,7 @@
           </li>
           <li>
             <h3>Commands</h3>
-            <p><span data-name>Nova</span> can run PowerShell commands on your PC, but each one is shown first and runs only after you press Enter.</p>
+            <p><span data-name>Nova</span> can run PowerShell commands on your PC, but each one is shown first and runs only after you press Enter. Shift+Enter allows all the commands of that one request.</p>
           </li>
           <li>
             <h3>Memory</h3>
@@ -165,14 +166,16 @@
             <div class="meta small">powershell &middot; C:\Users\you</div>
             <div class="keys">
               <div class="key"><img src="key-enter.svg" alt="Enter key" /><span>allow</span></div>
+              <div class="key"><kbd class="cap">Shift</kbd><img src="key-enter.svg" alt="Enter key" /><span>allow all</span></div>
               <div class="key"><img src="key-esc.svg" alt="Escape key" /><span>deny</span></div>
             </div>
-            <div class="voice">or say &ldquo;<span data-name>Nova</span>, confirm&rdquo; or &ldquo;<span data-name>Nova</span>, cancel&rdquo;</div>
+            <div class="voice">or say &ldquo;<span data-name>Nova</span>, confirm&rdquo;, &ldquo;<span data-name>Nova</span>, confirm all&rdquo; or &ldquo;<span data-name>Nova</span>, cancel&rdquo;</div>
           </div>
           <div class="about">
             <span class="label">You stay in charge</span>
             <h2>Nothing runs until you say so</h2>
             <p>When <span data-name>Nova</span> wants to run a command, the window comes to the front with the reason and the exact command. <b>Enter</b> allows it, <b>Esc</b> denies it. You can also answer out loud.</p>
+            <p>For a job that takes many commands, <b>Shift+Enter</b> or <q><span data-name>Nova</span>, confirm all</q> allows every command until that request is done. Each one is still shown as it runs, the stop button ends it at any time, and the next request asks again.</p>
             <ul>
               <li>The decision is read from the real keyboard, never from the page.</li>
               <li>The prompt ignores keys for the first moment, so a keystroke meant for another window cannot approve it.</li>
@@ -200,8 +203,8 @@
             <p>The first screen asks <q>What do you want to call me?</q>. Type one to three English words or a common name and press Enter.</p>
           </li>
           <li>
-            <h3>Add your OpenAI key</h3>
-            <p>Settings open next. Paste an OpenAI API key (<code>sk-&hellip;</code>) and press Enter. Or switch <b>Models run on</b> to Ollama or LM Studio to run the models on your own PC.</p>
+            <h3>Add an API key</h3>
+            <p>Settings open next. Paste an OpenAI API key (<code>sk-&hellip;</code>) and press Enter. Or switch <b>Models run on</b> to Gemini and paste a Google key (its free tier costs nothing), or to Ollama or LM Studio to run the models on your own PC.</p>
           </li>
           <li>
             <h3>Say <q>Hey <span data-name>Nova</span></q></h3>
@@ -215,7 +218,7 @@
             <ul>
               <li>Windows 10 or 11 (64-bit)</li>
               <li>A microphone</li>
-              <li>An <a href="https://platform.openai.com/api-keys">OpenAI API key</a>, or a local model server (<a href="https://ollama.com">Ollama</a> or <a href="https://lmstudio.ai">LM Studio</a>)</li>
+              <li>An <a href="https://platform.openai.com/api-keys">OpenAI API key</a>, a <a href="https://aistudio.google.com/apikey">Google Gemini API key</a> (free or paid tier), or a local model server (<a href="https://ollama.com">Ollama</a> or <a href="https://lmstudio.ai">LM Studio</a>)</li>
             </ul>
           </div>
           <div>
@@ -224,7 +227,7 @@
           </div>
           <div>
             <h3>What it costs</h3>
-            <p>The app is free. With OpenAI you pay for what your key uses; the line at the top of the window shows what the last request cost. Local models are free.</p>
+            <p>The app is free. With OpenAI or Gemini's paid tier you pay for what your key uses; the line at the top of the window shows what the last request cost. Gemini's free tier and local models cost nothing.</p>
           </div>
         </div>
       </section>
@@ -243,7 +246,8 @@
               <tr><td>Click the orb</td><td>Starts listening without the wake word.</td></tr>
               <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd> on a command prompt</td><td>Allow or deny the command.</td></tr>
               <tr><td>Say <q><span data-name>Nova</span>, confirm</q> / <q><span data-name>Nova</span>, cancel</q></td><td>The same, without the keyboard.</td></tr>
-              <tr><td><kbd>Esc</kbd> any other time</td><td>Stops listening, thinking or speaking.</td></tr>
+              <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd>, or say <q><span data-name>Nova</span>, confirm all</q></td><td>Allows this command and every further one of the same request. The next request asks again.</td></tr>
+              <tr><td><kbd>Esc</kbd> any other time, or the <b>stop</b> button</td><td>Stops listening, the request being worked on (a running command included) or speaking.</td></tr>
               <tr><td>Say <q>Hey <span data-name>Nova</span></q> while it talks</td><td>Interrupts and listens again.</td></tr>
               <tr><td>Say <q>save it to the desktop</q></td><td>Saves the page or picture on screen as a file.</td></tr>
               <tr><td>The <b>?</b> in the top-left corner</td><td>Opens this guide inside the app.</td></tr>
@@ -261,11 +265,12 @@
       </a>
       <p>
         <a href="https://github.com/flamurbeqiraj/ttai-electron">Source on GitHub</a> &middot;
+        <a href="changelog.html">Changelog</a> &middot;
         <a href="https://github.com/flamurbeqiraj/ttai-electron/releases">All releases</a> &middot;
         <a href="https://github.com/flamurbeqiraj/ttai-electron/issues">Report a problem</a> &middot;
         <a href="https://github.com/flamurbeqiraj/ttai-electron/blob/main/LICENSE">MIT license</a>
       </p>
-      <p class="fine">A community project. What you say after the wake word is sent to OpenAI, or to your local server for the tasks it runs.</p>
+      <p class="fine">A community project. What you say after the wake word is sent to OpenAI or Google, whichever you chose, or to your local server for the tasks it runs.</p>
     </footer>
 
     <script type="module" src="site.js"></script>

@@ -2,13 +2,16 @@
 // The short spoken phrases Joe understands without asking a model:
 //   dismiss - "never mind" after the wake word: the request is dropped
 //   confirm / cancel - the spoken answer to a command prompt
+//   confirm_all - allows that command and every further one of the same request
 // The shipped presets (assets/phrases.json) are copied into the `phrases`
 // collection, and phrases learned later are added there.
 
 const fs = require('node:fs');
 const { phraseKey } = require('./text');
 
-const KINDS = ['dismiss', 'confirm', 'cancel'];
+const KINDS = ['dismiss', 'confirm', 'cancel', 'confirm_all'];
+// An answer to a command prompt means one thing only.
+const APPROVAL_KINDS = ['confirm', 'cancel', 'confirm_all'];
 const MAX_WORDS = 6;
 
 function readPresets(file) {
@@ -62,8 +65,8 @@ class Phrases {
   async learn(kind, phrase) {
     const text = phraseKey(phrase);
     if (!this.sets[kind] || !text || text.split(' ').length > MAX_WORDS || this.sets[kind].has(text)) return false;
-    // One phrase cannot both allow and deny a command.
-    if ((kind === 'confirm' && this.sets.cancel.has(text)) || (kind === 'cancel' && this.sets.confirm.has(text))) return false;
+    // One phrase cannot both allow and deny a command, or allow one command and all of them.
+    if (APPROVAL_KINDS.includes(kind) && APPROVAL_KINDS.some((other) => other !== kind && this.sets[other].has(text))) return false;
     this.sets[kind].add(text);
     if (!(await this.store.addPhrase(kind, text))) this.unsaved.push({ kind, text });
     return true;

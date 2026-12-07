@@ -17,6 +17,16 @@
     "press enter", "hit enter", "fine", "that's fine", "affirmative", "carry on", "make it so",
     "you can", "you may", "granted", "permission granted", "start", "launch"
   ],
+  "confirm_all": [
+    "confirm all", "confirm everything", "confirm them all", "confirm all of them", "confirm all of it",
+    "confirm all commands", "confirm the rest", "confirm for all", "confirm always", "always confirm",
+    "allow all", "allow everything", "allow them all", "allow all of them", "allow all commands", "allow the rest",
+    "always allow", "accept all", "accept everything", "accept them all", "approve all", "approve everything",
+    "approve them all", "yes to all", "yes to everything", "yes all", "yes for all", "yes everything",
+    "run all", "run everything", "run them all", "run all of them", "execute all", "execute everything",
+    "do it all", "do everything", "do them all", "go ahead with everything", "go ahead with all",
+    "all of them", "everything", "auto confirm", "confirm automatically", "permission for everything"
+  ],
   "cancel": [
     "cancel", "cancel it", "cancel that", "deny", "deny it", "denied", "reject", "reject it", "rejected",
     "no", "nope", "no thanks", "no way", "stop", "stop it", "abort", "don't", "do not", "don't do it",

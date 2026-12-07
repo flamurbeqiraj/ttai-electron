@@ -75,3 +75,27 @@ test('the table in the database decides: learned rows are added, disabled rows a
   assert.equal(matchApproval('Joe, engage', 'hey joe', sets(phrases)).intent, 'confirm');
   assert.equal(matchApproval('Joe, go', 'hey joe', sets(phrases)).intent, null);
 });
+
+test('"confirm all" allows the rest of the request, and is told apart from a single confirm', () => {
+  const all = (text) => matchApproval(text, 'hey joe', { ...sets(), confirm_all: book().set('confirm_all') }).intent;
+  for (const text of ['Joe, confirm all.', 'Joe confirm everything', 'Hey Joe, yes to all', 'Allow all, Joe', 'Joe, run them all please', 'Nova... Joe, accept all']) {
+    assert.equal(all(text), 'confirm_all', text);
+  }
+  assert.equal(all('Joe, confirm'), 'confirm');
+  assert.equal(all('Joe, yes'), 'confirm');
+  // Denying still wins, and more than the phrase is not an answer.
+  assert.equal(all("Joe, don't confirm all"), 'cancel');
+  assert.equal(all('Joe, cancel all'), 'cancel');
+  assert.equal(all('Joe, confirm all the meetings for tomorrow'), null);
+  assert.equal(all('confirm all'), null, 'the name is needed');
+  // Without the list (older callers) the phrase is simply unknown.
+  assert.equal(approval('Joe, confirm all'), null);
+});
+
+test('one phrase cannot mean both one command and all of them', async () => {
+  const phrases = book();
+  assert.equal(await phrases.learn('confirm_all', 'the whole lot'), true);
+  assert.equal(await phrases.learn('confirm', 'the whole lot'), false);
+  assert.equal(await phrases.learn('confirm_all', 'go ahead'), false, 'already a single confirm');
+  assert.equal(await phrases.learn('confirm_all', 'cancel'), false);
+});

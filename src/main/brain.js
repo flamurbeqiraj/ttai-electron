@@ -1,7 +1,9 @@
 'use strict';
 const os = require('node:os');
 const { extractSpeech, cleanReply, jsonBlock, truncateMiddle, countWords } = require('./text');
-const { responsesUsage, chatUsage } = require('./cost');
+const { responsesUsage, chatUsage, interactionUsage } = require('./cost');
+const { generateImage, webLookup } = require('./gemini');
+const { GEMINI_FALLBACKS } = require('./providers');
 const { runCommand, SHELL_DESCRIPTION } = require('./shell');
 
 const MAX_STEPS = 12;
@@ -58,11 +60,12 @@ const INTENT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['intent'],
-  properties: { intent: { type: 'string', enum: ['confirm', 'cancel', 'none'] } },
+  properties: { intent: { type: 'string', enum: ['confirm', 'confirm_all', 'cancel', 'none'] } },
 };
 
 const INTENT_INSTRUCTIONS = `A voice assistant is showing the user a command it wants to run and is waiting for permission. The user answered out loud with a short phrase. Classify the phrase:
 - "confirm": it unambiguously tells the assistant to go ahead and run the command.
+- "confirm_all": it unambiguously allows this command and every further command of the same request, without being asked again ("confirm all", "yes to everything", "always allow").
 - "cancel": it tells the assistant not to run it.
 - "none": anything else - a question, a new request, unrelated or unclear words. When in doubt answer "none".`;
 
@@ -73,7 +76,7 @@ const RUN_COMMAND_TOOL = {
   type: 'function',
   name: 'run_command',
   description:
-    "Run a shell command on the user's PC. It is shown to the user, who allows it with Enter or rejects it with Esc before anything runs. Returns the exit code and the combined output.",
+    "Run a shell command on the user's PC. It is shown to the user, who allows it with Enter or rejects it with Esc before anything runs (or has allowed all commands of this request). Returns the exit code and the combined output.",
   strict: true,
   parameters: {
     type: 'object',
@@ -94,13 +97,13 @@ const ROUTER_INSTRUCTIONS = `You route requests for a voice assistant. Given the
 - memory_query: when needs_memory is true, a short standalone search query for the memory store with pronouns resolved from the conversation; otherwise "".
 - dismiss: true only when the user is taking the wake-up back and wants nothing at all - they called the assistant by accident or changed their mind ("nothing", "never mind", "forget it", "not you", "false alarm"). false for every real request, question or command, including asking to cancel or stop one specific thing.`;
 
-// Chat-completions form of the same tool, for local servers.
+// Chat-completions form of the same tool, for local servers and Gemini.
 const RUN_COMMAND_CHAT_TOOL = {
   type: 'function',
   function: { name: RUN_COMMAND_TOOL.name, description: RUN_COMMAND_TOOL.description, parameters: RUN_COMMAND_TOOL.parameters },
 };
 
-// Local servers cannot enforce the reply schema while tools are offered, so it is spelled out.
+// Chat-completions servers cannot enforce the reply schema while tools are offered, so it is spelled out.
 const LOCAL_REPLY_FORMAT = [
   '',
   '',
@@ -115,6 +118,17 @@ const LOCAL_WEB_NOTE = [
   '# Web',
   'There is no web search tool. When current information is needed, fetch it with run_command (for example Invoke-RestMethod) or say that you cannot look it up.',
 ].join('\n');
+
+// Gemini searches in a step of its own (see Brain.lookup); what it found is handed to the model.
+const LOOKUP_NOTE = [
+  '',
+  '',
+  '# Web',
+  'What a web search found for this request is given in a "Web search results" message. Base current facts on it. Mention its sources on the display (as plain text), not in speech.',
+].join('\n');
+
+// What Gemini accepts as a thinking level; it cannot be switched off.
+const GEMINI_EFFORT = { none: 'minimal', minimal: 'minimal', low: 'low', medium: 'medium', high: 'high' };
 
 function systemInstructions(cfg, webEnabled) {
   const now = new Date();
@@ -231,11 +245,13 @@ function historyInput(messages) {
 class Brain {
   /**
    * @param {{ config: () => object, endpoint: (role: string) => { client: import('openai').OpenAI, model: string, local: boolean }, store: import('./db').Store, memory: import('./memory').Memory, media?: import('./media').Media }} deps
-   *   `endpoint(role)` says where a task runs: OpenAI (Responses API) or a local server (chat completions).
+   *   `endpoint(role)` says where a task runs: OpenAI (Responses API), or Gemini or a local server (chat completions).
    *   `media` keeps generated pictures, so the history can show them again.
    */
-  constructor({ config, endpoint, store, memory, media }) {
+  constructor({ config, endpoint, store, memory, media, toPng }) {
     this.media = media;
+    // Converts a picture in another format to PNG (Electron does this in the main process).
+    this.toPng = toPng;
     this.config = config;
     this.endpoint = endpoint;
     this.store = store;
@@ -247,12 +263,51 @@ class Brain {
     return effort ? { reasoning: { effort } } : {};
   }
 
+  /** Extra request fields for a chat-completions server; only Gemini takes any. */
+  chatExtras(target, role, stream) {
+    if (target.provider !== 'gemini') return {};
+    const effort = GEMINI_EFFORT[this.config().reasoning?.[role]] || 'low';
+    return { reasoning_effort: effort, ...(stream ? { stream_options: { include_usage: true } } : {}) };
+  }
+
+  /**
+   * A chat completion. When the server refuses the extra fields, it is asked again
+   * without them. When Gemini says the model is overloaded, the next model in line
+   * answers instead; `target.model` then names it, for the rest of the request.
+   */
+  async chatCreate(target, params, extras, signal) {
+    const create = async (model) => {
+      const request = { ...params, model };
+      if (!Object.keys(extras).length) return target.client.chat.completions.create(request, { signal });
+      try {
+        return await target.client.chat.completions.create({ ...request, ...extras }, { signal });
+      } catch (error) {
+        if (error?.status !== 400 || signal?.aborted || /api key/i.test(String(error.message))) throw error;
+        console.warn(`[brain] retrying without ${Object.keys(extras).join(', ')}: ${error.message}`);
+        return target.client.chat.completions.create(request, { signal });
+      }
+    };
+    const models = [params.model, ...(target.provider === 'gemini' ? GEMINI_FALLBACKS.filter((model) => model !== params.model) : [])];
+    for (const [index, model] of models.entries()) {
+      try {
+        const result = await create(model);
+        target.model = model;
+        return result;
+      } catch (error) {
+        if (error?.status !== 503 || signal?.aborted || index === models.length - 1) throw error;
+        console.warn(`[brain] ${model} is overloaded, trying ${models[index + 1]}`);
+      }
+    }
+    throw new Error('No model answered');
+  }
+
   /** One small structured question to the routing model; returns the parsed JSON answer. */
   async ask({ name, schema, instructions, shape, input }, ui, signal) {
     const target = this.endpoint('router');
     let text;
-    if (target.local) {
-      const completion = await target.client.chat.completions.create(
+    if (target.chat) {
+      const completion = await this.chatCreate(
+        target,
         {
           model: target.model,
           messages: [
@@ -260,11 +315,13 @@ class Brain {
             { role: 'user', content: input },
           ],
           response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } },
-          temperature: 0,
+          // Google advises against lowering the temperature of its current models.
+          ...(target.provider === 'gemini' ? {} : { temperature: 0 }),
         },
-        { signal },
+        this.chatExtras(target, 'router', false),
+        signal,
       );
-      ui.usage?.({ role: 'router', model: target.model, local: true, usage: chatUsage(completion.usage) });
+      ui.usage?.({ role: 'router', model: target.model, local: target.local, free: target.free, usage: chatUsage(completion.usage) });
       const content = cleanReply(completion.choices?.[0]?.message?.content);
       text = jsonBlock(content) || content;
     } else {
@@ -320,16 +377,16 @@ class Brain {
 
   /**
    * What an unfamiliar spoken answer to a command prompt means.
-   * @returns {Promise<'confirm' | 'cancel' | null>}  null when unclear or when asking failed
+   * @returns {Promise<'confirm' | 'confirm_all' | 'cancel' | null>}  null when unclear or when asking failed
    */
   async approvalIntent(phrase, ui, signal) {
     try {
       const answer = await this.ask(
-        { name: 'approval_intent', schema: INTENT_SCHEMA, instructions: INTENT_INSTRUCTIONS, shape: '{"intent": "confirm" | "cancel" | "none"}', input: `The phrase: "${phrase}"` },
+        { name: 'approval_intent', schema: INTENT_SCHEMA, instructions: INTENT_INSTRUCTIONS, shape: '{"intent": "confirm" | "confirm_all" | "cancel" | "none"}', input: `The phrase: "${phrase}"` },
         ui,
         signal,
       );
-      return answer.intent === 'confirm' || answer.intent === 'cancel' ? answer.intent : null;
+      return ['confirm', 'confirm_all', 'cancel'].includes(answer.intent) ? answer.intent : null;
     } catch (error) {
       if (!signal.aborted) console.warn(`[brain] the spoken answer could not be classified: ${error.message}`);
       return null;
@@ -385,14 +442,15 @@ class Brain {
 
   /** The same for a chat-completions server: one streamed turn, text and tool calls. */
   async respondChat(target, messages, ui, signal) {
-    const stream = await target.client.chat.completions.create(
-      { model: target.model, messages, tools: [RUN_COMMAND_CHAT_TOOL], stream: true },
-      { signal },
-    );
+    const wanted = target.model;
+    const stream = await this.chatCreate(target, { model: target.model, messages, tools: [RUN_COMMAND_CHAT_TOOL], stream: true }, this.chatExtras(target, 'main', true), signal);
+    if (target.model !== wanted) ui.notice?.(`${wanted} is overloaded · answering with ${target.model}`);
     let text = '';
     let spoken = false;
+    let usage = null;
     const calls = [];
     for await (const chunk of stream) {
+      if (chunk.usage) usage = chunk.usage;
       const delta = chunk.choices?.[0]?.delta;
       if (!delta) continue;
       if (delta.content) {
@@ -417,9 +475,11 @@ class Brain {
         if (part.id) call.id = part.id;
         if (part.function?.name) call.name = part.function.name;
         if (part.function?.arguments) call.arguments += part.function.arguments;
+        // Gemini signs its tool calls and wants the signature back with the result.
+        if (part.extra_content) call.extra = part.extra_content;
       }
     }
-    ui.usage?.({ role: 'main', model: target.model, local: true, usage: {} });
+    ui.usage?.({ role: 'main', model: target.model, local: target.local, free: target.free, usage: usage ? chatUsage(usage) : {} });
     return {
       text,
       spoken,
@@ -458,10 +518,11 @@ class Brain {
     return null;
   }
 
-  /** The same loop for a local server (chat completions; the whole conversation is resent each step). */
-  async converseChat(target, { instructions, input, webEnabled }, ui, signal, commands) {
+  /** The same loop for a local server or Gemini (chat completions; the whole conversation is resent each step). */
+  async converseChat(target, { instructions, input, webEnabled, lookedUp }, ui, signal, commands) {
+    const web = lookedUp ? LOOKUP_NOTE : webEnabled ? LOCAL_WEB_NOTE : '';
     const messages = [
-      { role: 'system', content: `${instructions}${webEnabled ? LOCAL_WEB_NOTE : ''}${LOCAL_REPLY_FORMAT}` },
+      { role: 'system', content: `${instructions}${web}${LOCAL_REPLY_FORMAT}` },
       ...input.map((message) => (message.role === 'developer' ? { ...message, role: 'system' } : message)),
     ];
     for (let step = 0; step < MAX_STEPS; step++) {
@@ -470,7 +531,7 @@ class Brain {
       messages.push({
         role: 'assistant',
         content: text || null,
-        tool_calls: calls.map((call) => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } })),
+        tool_calls: calls.map((call) => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments }, ...(call.extra ? { extra_content: call.extra } : {}) })),
       });
       for (const call of calls) {
         const content = call.name === 'run_command' ? await this.execute(call, ui, signal, commands) : `Error: unknown tool ${call.name}`;
@@ -522,17 +583,57 @@ class Brain {
     ui.status('painting');
     try {
       const target = this.endpoint('image');
-      const result = await target.client.images.generate({ model: target.model, prompt: visual.image_prompt, size: '1536x1024' }, { signal });
-      const base64 = result.data?.[0]?.b64_json;
-      if (!base64) throw new Error('the image service returned no image');
-      ui.usage?.({ role: 'image', model: target.model, local: false, usage: { ...responsesUsage(result.usage), images: 1 } });
+      let base64;
+      let mimeType = 'image/png';
+      if (target.provider === 'gemini') {
+        ({ base64, mimeType } = await generateImage(target, visual.image_prompt, signal));
+        // Google paints JPEGs; pictures are kept and saved as PNG.
+        if (mimeType !== 'image/png' && this.toPng) {
+          base64 = this.toPng(Buffer.from(base64, 'base64')).toString('base64');
+          mimeType = 'image/png';
+        }
+        // Google bills a picture as a picture.
+        ui.usage?.({ role: 'image', model: target.model, local: false, free: target.free, usage: { images: 1 } });
+      } else {
+        const result = await target.client.images.generate({ model: target.model, prompt: visual.image_prompt, size: '1536x1024' }, { signal });
+        base64 = result.data?.[0]?.b64_json;
+        if (!base64) throw new Error('the image service returned no image');
+        ui.usage?.({ role: 'image', model: target.model, local: false, usage: { ...responsesUsage(result.usage), images: 1 } });
+      }
       const data = Buffer.from(base64, 'base64');
-      ui.visual({ ...visual, data, dataUrl: `data:image/png;base64,${base64}` });
+      ui.visual({ ...visual, data, dataUrl: `data:${mimeType};base64,${base64}` });
       return (await this.media?.save(data)) || '';
     } catch (error) {
       if (signal.aborted) throw error;
       ui.visual({ type: 'message', title: 'The picture could not be created', message: error.message });
       return '';
+    }
+  }
+
+  /**
+   * Gemini's web search, as a step before the answer: a small model searches and
+   * reports, and the report joins the conversation. Needs the paid tier.
+   * @returns {Promise<string | null>}  the message for the model, or null when nothing could be looked up
+   */
+  async lookup(history, userText, ui, signal) {
+    const target = this.endpoint('router');
+    if (target.provider !== 'gemini' || target.free) return null;
+    const earlier = history
+      .slice(-4)
+      .map((m) => (m.role === 'user' ? `User: ${m.text}` : `Assistant: ${m.speech || ''}`))
+      .join('\n');
+    const today = new Date().toLocaleDateString('en-GB', { dateStyle: 'full' });
+    try {
+      const found = await webLookup(target, `Today is ${today}.\n\nEarlier in the conversation:\n${earlier || '(nothing)'}\n\nLook up what is needed to answer this request:\n${userText}`, signal);
+      const usage = interactionUsage(found.usage);
+      ui.usage?.({ role: 'router', label: 'Web search', model: target.model, local: false, usage: { ...usage, searches: usage.searches || 1 } });
+      if (!found.text) return null;
+      const sources = found.sources.map((source) => `- ${source.title ? `${source.title}: ` : ''}${source.url}`).join('\n');
+      return `Web search results (looked up just now for this request):\n${found.text}${sources ? `\n\nSources:\n${sources}` : ''}`;
+    } catch (error) {
+      if (signal.aborted) throw error;
+      console.warn(`[brain] the web lookup failed: ${error.message}`);
+      return null;
     }
   }
 
@@ -565,15 +666,24 @@ class Brain {
           : 'Long-term memory: nothing relevant is stored.',
       });
     }
+    const target = this.endpoint('main');
+    // OpenAI has a web search tool and Gemini (paid tier) searches first; anything else is told to fetch what it needs itself.
+    const searching = route.needs_web && !target.chat;
+    let lookedUp = false;
+    if (route.needs_web && target.provider === 'gemini' && !target.free) {
+      ui.status('searching');
+      const found = await this.lookup(history, userText, ui, signal);
+      if (found) {
+        input.push({ role: 'developer', content: found });
+        lookedUp = true;
+      }
+    }
     input.push({ role: 'user', content: userText });
 
-    const target = this.endpoint('main');
-    // Only OpenAI has a web search tool; a local model is told to fetch what it needs itself.
-    const searching = route.needs_web && !target.local;
     ui.status(searching ? 'searching' : 'thinking');
-    const request = { instructions: systemInstructions(cfg, searching), input, webEnabled: route.needs_web };
+    const request = { instructions: systemInstructions(cfg, searching), input, webEnabled: route.needs_web, lookedUp };
     const commands = [];
-    const outcome = target.local
+    const outcome = target.chat
       ? await this.converseChat(target, request, ui, signal, commands)
       : await this.converseResponses(target, request, ui, signal, commands);
 

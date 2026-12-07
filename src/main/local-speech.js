@@ -105,6 +105,7 @@ class LocalSttSession extends EventEmitter {
     this.bytes = 0;
     this.checked = false;
     this.abort = new AbortController();
+    this.unreachable = 'The local speech server could not be reached. Is it running?';
   }
 
   start() {}
@@ -171,7 +172,7 @@ class LocalSttSession extends EventEmitter {
     } catch (error) {
       if (this.closed) return;
       this.close();
-      this.emit('error', new Error(/fetch failed|ECONNREFUSED/i.test(String(error.cause?.message || error.message)) ? 'The local speech server could not be reached. Is it running?' : error.message));
+      this.emit('error', new Error(/fetch failed|ECONNREFUSED/i.test(String(error.cause?.message || error.message)) ? this.unreachable : error.message));
       return;
     }
     if (this.closed) return;
