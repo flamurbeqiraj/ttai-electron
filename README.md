@@ -248,6 +248,7 @@ Bug reports, ideas and pull requests are welcome.
 
 What changed in each version: [changelog](https://flamurbeqiraj.github.io/ttai-electron/changelog.html) (`docs/changelog.html`).
 
+- **1.3.0** - paste fields and file pickers appear when the assistant needs your input. Submitting continues the same request.
 - **1.2.0** - Google Gemini as a provider with a free and a paid tier; "confirm all" (Shift+Enter or by voice) for every command of one request; a stop button; the update button; a built-in local voice.
 - **1.1.0** - first public release: a name of your own, protected settings and history, memory editor, saved pictures, Windows installer, website and in-app guide.
 
