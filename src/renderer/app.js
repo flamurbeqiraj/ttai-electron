@@ -7,9 +7,11 @@ import { createWelcome } from './welcome.js';
 import { createHistory } from './history.js';
 import { createHelp } from './help.js';
 import { createUpdate } from './update.js';
+import { createUserInput } from './user-input.js';
 
 const joe = window.joe;
 const $ = (id) => document.getElementById(id);
+const userInput = createUserInput(joe, stopEverything);
 
 const PREROLL_MS = 1800; // audio from just before the wake word, so nothing said right after it is lost
 const SEND_BATCH_FRAMES = 5;
@@ -241,7 +243,7 @@ function appendConsole(chunk) {
 //   approval - a spoken answer to the command prompt; only the prompt shows it.
 
 function canWake() {
-  return state.micReady && state.info.named && !listen && !state.approval && !state.running && !settings?.isOpen() && !history?.isOpen() && (!state.turnActive || state.speaking);
+  return state.micReady && state.info.named && !listen && !state.approval && !userInput.isOpen() && !state.running && !settings?.isOpen() && !history?.isOpen() && (!state.turnActive || state.speaking);
 }
 
 // ---------------------------------------------------------------------------
@@ -439,6 +441,7 @@ function renderCost(cost) {
 // Events from the main process
 
 function handleEscape() {
+  if (userInput.isOpen()) return stopEverything();
   if (welcome.isOpen()) return;
   if (help.isOpen()) help.close();
   else if (update.isOpen()) update.close();
@@ -510,6 +513,7 @@ function handleEvent(event) {
       break;
 
     case 'turn:start':
+      userInput.hide();
       state.turnId = event.turnId;
       state.turnActive = true;
       state.said = event.text;
@@ -522,6 +526,17 @@ function handleEvent(event) {
       break;
     case 'turn:status':
       state.stage = event.stage;
+      break;
+    case 'turn:input-show':
+      if (listen) stopListening(false);
+      settings?.close();
+      history?.close();
+      help?.close();
+      update?.close();
+      userInput.show(event);
+      break;
+    case 'turn:input-hide':
+      userInput.hide(event.inputId);
       break;
     case 'turn:exec-start':
       state.running = true;
@@ -557,6 +572,7 @@ function handleEvent(event) {
       state.notice = event.message;
       break;
     case 'turn:end':
+      userInput.hide();
       state.turnActive = false;
       state.running = false;
       state.stage = '';
@@ -642,7 +658,7 @@ function handleEvent(event) {
       break;
     case 'update:open':
       // From the tray menu.
-      if (update && !update.isOpen() && !welcome.isOpen() && !state.approval && !settings.isOpen() && !history.isOpen()) {
+      if (update && !update.isOpen() && !welcome.isOpen() && !state.approval && !userInput.isOpen() && !settings.isOpen() && !history.isOpen()) {
         help.close();
         update.open();
       }

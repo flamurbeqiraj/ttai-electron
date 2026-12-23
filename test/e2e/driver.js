@@ -195,7 +195,7 @@ async function run() {
   await waitFor('fourth wake', 'document.body.dataset.mode === "listening"', 60000);
   await waitFor('voice approval prompt', approvalVisible, 30000);
   const voiceHint = await js('document.getElementById("approval-voice").textContent');
-  check('the prompt says how to answer out loud', /say “Joe, confirm” or “Joe, cancel”/.test(voiceHint), voiceHint);
+  check('the prompt says how to answer out loud', /say “Joe, confirm”, “Joe, confirm all” or “Joe, cancel”/.test(voiceHint), voiceHint);
   await hear('Joe, sounds good.');
   await waitFor('the spoken answer to close the prompt', `!(${approvalVisible})`, 60000);
   const learned = await js('document.getElementById("toast").textContent');
@@ -352,6 +352,48 @@ async function run() {
   await waitFor('local speech', 'document.body.dataset.mode === "speaking"', 20000);
   check('a local model answers with a command, a visual and speech', /current time is on screen/.test(await js('document.getElementById("line").textContent')), await js('document.getElementById("line").textContent'));
   await waitFor('idle', 'document.body.dataset.mode === "idle"', 20000);
+
+  // --- input fields are driven by the same request, through the real preload and IPC ---
+  await js('document.getElementById("gear").click()');
+  await waitFor('settings for input tests', '!document.getElementById("settings").hidden');
+  await tab('ai');
+  await js('[...document.querySelectorAll("#provider-switch button")].find((b) => b.textContent === "OpenAI").click()');
+  await waitFor('OpenAI model rows', `${names}[0] === "gpt-6.2-sol"`);
+  press('Escape');
+  await waitFor('settings close for input tests', 'document.getElementById("settings").hidden');
+  const inputOpen = 'document.getElementById("user-input").open';
+  const askForInput = async () => {
+    await hear('I want to paste my notes.');
+    await js('document.getElementById("orb-wrap").click()');
+    await waitFor('paste field', `${inputOpen} && !document.getElementById("input-text").hidden`, 30000);
+  };
+  await askForInput();
+  check('a request for pasted text opens a focused multiline field', await js('document.activeElement.id === "input-text" && document.getElementById("input-send").disabled'));
+  await type('input-text', 'first line\nsecond line');
+  await js('document.getElementById("input-send").click()');
+  await waitFor('file picker in the same turn', `${inputOpen} && !document.getElementById("input-file").hidden`);
+  await js(`(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['name,value\\nalpha,7'], 'sample.csv', { type: 'text/csv' }));
+    const input = document.getElementById('input-file');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('input-send').click();
+  })()`);
+  await waitFor('answer using the submitted file', `!${inputOpen} && document.getElementById("line").textContent.includes("I received your notes and CSV.")`);
+  await waitFor('idle before testing cancellation', 'document.body.dataset.mode === "idle"');
+  await askForInput();
+  await type('input-text', 'unsent draft');
+  press('Escape');
+  await waitFor('Esc cancels input', `!${inputOpen} && document.body.dataset.mode === "idle"`);
+  check('cancelling input clears the draft', await js('document.getElementById("input-text").value === ""'));
+  await js('document.getElementById("gear").click()');
+  await waitFor('settings to restore Ollama', '!document.getElementById("settings").hidden');
+  await tab('ai');
+  await js('[...document.querySelectorAll("#provider-switch button")].find((b) => b.textContent === "Ollama").click()');
+  await waitFor('Ollama restored', 'document.getElementById("provider-status").textContent.includes("Ollama is running")');
+  press('Escape');
+  await waitFor('settings closed again', 'document.getElementById("settings").hidden');
 
   // --- another name: the wake phrase follows it -----------------------------------
   await js('document.getElementById("gear").click()');

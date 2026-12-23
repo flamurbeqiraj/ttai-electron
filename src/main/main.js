@@ -16,6 +16,7 @@ const { Updater, repoOf } = require('./updater');
 const { Store } = require('./db');
 const { Memory } = require('./memory');
 const { Brain, SAVE_FOLDERS } = require('./brain');
+const { submittedInput } = require('./user-input');
 const { Media } = require('./media');
 const { readVocabulary } = require('./vocab');
 const { SttSession } = require('./stt');
@@ -96,6 +97,7 @@ let revealing = false;
 let stt = null;
 let turn = null;
 let turnSeq = 0;
+let inputSeq = 0;
 let approval = null;
 let approvalSeq = 0;
 let phrases = null;
@@ -480,7 +482,17 @@ function createWindow() {
     if (quitting) return;
     event.preventDefault();
     approval?.finish(false, 'window closed');
+    if (turn?.input) {
+      cancelTurn('input window closed');
+      speaker.stop();
+    }
     win.hide();
+  });
+  contents.on('did-finish-load', () => {
+    if (turn?.input) {
+      cancelTurn('input window reloaded');
+      speaker.stop();
+    }
   });
   win.on('closed', () => {
     win = null;
@@ -688,6 +700,25 @@ async function startTurn(text, cost) {
     visual: (visual) => emit('turn:visual', presentVisual(visual)),
     save: async (folder) => emit('turn:saved', await saveCurrentVisual(folder)),
     approve: (command) => requestApproval(command, abort.signal, request),
+    requestInput: (options) => {
+      abort.signal.throwIfAborted();
+      closeStt();
+      const inputId = ++inputSeq;
+      return new Promise((resolve) => {
+        const onAbort = () => finish(null);
+        const finish = (output) => {
+          request.input = null;
+          abort.signal.removeEventListener('abort', onAbort);
+          emit('turn:input-hide', { inputId });
+          resolve(output);
+        };
+        request.input = { inputId, options, finish };
+        abort.signal.addEventListener('abort', onAbort, { once: true });
+        openWindow();
+        emit('turn:input-show', { inputId, ...options });
+        ui.speech(options.prompt);
+      });
+    },
     execStart: (payload) => {
       // The command's output takes the display over from whatever was shown.
       currentVisual = null;
@@ -849,6 +880,18 @@ function registerIpc() {
   });
 
   // Nothing has been going on for a while: back to the tray, unless the user is at the window.
+  ipcMain.handle('turn:input-submit', (event, inputId, submission) => {
+    if (!trusted(event) || event.senderFrame !== win.webContents.mainFrame) return { ok: false };
+    const pending = turn?.input;
+    if (!pending || inputId !== pending.inputId) return { ok: false, message: 'This input request has ended.' };
+    try {
+      pending.finish(submittedInput(pending.options, submission));
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, message: error.message };
+    }
+  });
+
   ipcMain.handle('window:idle', (event) => {
     if (!trusted(event) || !win || !win.isVisible()) return true;
     if (approval || turn || revealing || win.webContents.isDevToolsOpened()) return false;
@@ -1067,7 +1110,7 @@ function registerIpc() {
     if (!trusted(event)) return { ok: false };
     const mode = options?.approval ? 'approval' : options?.manual ? 'manual' : 'wake';
     const cfg = config.values;
-    if (mode === 'approval' ? !approval || !turn || cfg.voiceApproval === false : Boolean(approval)) return { ok: false };
+    if (turn?.input || (mode === 'approval' ? !approval || !turn || cfg.voiceApproval === false : Boolean(approval))) return { ok: false };
     const target = config.resolve('stt');
     if (!target.apiKey) return { ok: false, reason: 'no-key' };
     closeStt();

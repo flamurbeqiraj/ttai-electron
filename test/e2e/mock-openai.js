@@ -48,6 +48,12 @@ function plan(body) {
       return { reply: { speech: 'No problem, I left it alone.', visual: { type: 'none', title: '', html: '', image_prompt: '' }, memory: { save: [], forget: [] } } };
     }
     const result = JSON.parse(output);
+    if (result.text === 'first line\nsecond line') {
+      return { name: 'request_user_input', call: { kind: 'file', prompt: 'Choose the CSV to compare with your notes.' } };
+    }
+    if (result.filename === 'sample.csv') {
+      return { reply: { speech: 'I received your notes and CSV.', visual: { type: 'keep' }, memory: { save: [], forget: [] } } };
+    }
     return {
       reply: {
         speech: 'Here you go, the current time is on screen.',
@@ -60,6 +66,9 @@ function plan(body) {
         memory: { save: ['The user likes to ask for the current time by voice.'], forget: [] },
       },
     };
+  }
+  if (/paste my notes/i.test(lastUserText(body.input))) {
+    return { name: 'request_user_input', call: { kind: 'text', prompt: 'Paste the notes you want me to use.' } };
   }
   if (/time/i.test(lastUserText(body.input))) {
     return {
@@ -88,7 +97,7 @@ async function streamResponse(res, body, id) {
   let item;
   if (step.call) {
     const args = JSON.stringify(step.call);
-    item = { id: 'fc_1', type: 'function_call', call_id: `call_${id}`, name: 'run_command', arguments: args, status: 'completed' };
+    item = { id: 'fc_1', type: 'function_call', call_id: `call_${id}`, name: step.name || 'run_command', arguments: args, status: 'completed' };
     emit({ type: 'response.output_item.added', output_index: 0, item: { ...item, arguments: '', status: 'in_progress' } });
     emit({ type: 'response.function_call_arguments.delta', item_id: item.id, output_index: 0, delta: args });
     emit({ type: 'response.function_call_arguments.done', item_id: item.id, output_index: 0, arguments: args });

@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('joe', {
   commit: () => ipcRenderer.send('stt:commit'),
   stopListening: () => ipcRenderer.send('stt:cancel'),
   cancel: () => ipcRenderer.send('turn:cancel'),
+  submitInput: (id, submission) => ipcRenderer.invoke('turn:input-submit', id, submission),
   idleHide: () => ipcRenderer.invoke('window:idle'),
   historyUnlock: () => ipcRenderer.invoke('history:unlock'),
   historyLock: () => ipcRenderer.send('history:lock'),

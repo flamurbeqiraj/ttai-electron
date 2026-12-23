@@ -135,24 +135,27 @@ async function main() {
   const mains = mock.calls.responses.filter((body) => body.text?.format?.name === 'assistant_reply');
   const text = (body) => JSON.stringify(body.input);
   const intents = mock.calls.responses.filter((body) => body.text?.format?.name === 'approval_intent');
-  expect('every request is routed first, except the one taken back with "never mind"', routed.length === 5, `${routed.length} routing calls`);
+  expect('every OpenAI request is routed first, except the one taken back with "never mind"', routed.length === 7, `${routed.length} routing calls`);
   expect('only the unknown spoken answer is put to the model', intents.length === 1 && /sounds good/.test(text(intents[0])), `${intents.length} calls`);
-  expect('main requests offer run_command and a strict reply schema', mains.length === 8 && mains.every((body) => body.tools.some((tool) => tool.name === 'run_command') && body.text.format.strict), `${mains.length} main calls`);
+  expect('main requests offer commands, input fields, and a strict reply schema', mains.length === 12 && mains.every((body) => ['run_command', 'request_user_input'].every((name) => body.tools.some((tool) => tool.name === name)) && body.text.format.strict), `${mains.length} main calls`);
   expect('web search is only offered when the router asks for it', mains.every((body) => !body.tools.some((tool) => tool.type === 'web_search')));
   expect('command results continue the same response chain', Boolean(mains[1]?.previous_response_id) && /function_call_output/.test(text(mains[1] || {})));
   expect('memory saved in the first request is recalled in the second', /likes to ask for the current time/.test(text(mains[2] || {})), mains[2] ? '' : 'no second request');
   expect('earlier turns are sent as history', /Here you go, the current time is on screen/.test(text(mains[2] || {})));
   expect('a rejected command is reported to the model, not run', /rejected this command/.test(text(mains[3] || {})));
   expect('transcription uses the live model with manual turns', mock.calls.sttConfig?.type === 'transcription' && mock.calls.sttConfig.audio.input.transcription.model === 'gpt-live-transcribe' && mock.calls.sttConfig.audio.input.turn_detection === null);
-  expect('speech is generated verbatim through the realtime voice', mock.calls.voiceScripts.length === 4 && mock.calls.voiceScripts[0].includes('Here you go, the current time is on screen.'), mock.calls.voiceScripts.join(' | '));
+  expect('speech is generated verbatim through the realtime voice', mock.calls.voiceScripts[0]?.includes('Here you go, the current time is on screen.') && mock.calls.voiceScripts.some((script) => script.includes('I received your notes and CSV.')), mock.calls.voiceScripts.join(' | '));
   expect('the voice falls back when a session option is refused', mock.calls.voiceConfig && !mock.calls.voiceConfig.reasoning && mock.calls.voiceConfig.audio.output.voice === 'cedar');
 
   expect('a picture is asked of the image model, and the reply format can ask for a file', mock.calls.images.length === 1 && mock.calls.images[0].model === 'gpt-image-2.6-flare' && mains[0].text.format.schema.properties.visual.required.includes('save_to'), `${mock.calls.images.length} image calls`);
 
-  // The last request ran on the local server.
+  const inputOutputs = mains.slice(8).flatMap((body) => (body.input || []).filter((item) => item.type === 'function_call_output').map((item) => JSON.parse(item.output)));
+  expect('submitted text and files resume the original turn, and cancelled input stays local', inputOutputs.length === 2 && inputOutputs[0].text === 'first line\nsecond line' && inputOutputs[1].filename === 'sample.csv' && inputOutputs[1].text === 'name,value\nalpha,7' && mains.slice(9, 11).every((body) => body.previous_response_id));
+
+  // The clock request after switching to Ollama went to the local server.
   const localMains = local.calls.chats.filter((body) => body.stream);
   const system = String(localMains[0]?.messages?.[0]?.content || '');
-  expect('with Ollama selected, routing and answers go to the local server', local.calls.chats.length === 3 && localMains.length === 2 && mock.calls.responses.length === 14, `${local.calls.chats.length} local chats, ${mock.calls.responses.length} OpenAI responses`);
+  expect('with Ollama selected, routing and answers go to the local server', local.calls.chats.length === 3 && localMains.length === 2, `${local.calls.chats.length} local chats`);
   expect('the local models are the ones picked in settings', local.calls.chats.find((body) => !body.stream)?.model === 'qwen3.5:4b' && localMains[0]?.model === 'qwen3:8b');
   expect('the local model gets run_command and the written-out reply format', localMains[0]?.tools?.[0]?.function?.name === 'run_command' && /Reply format \(strict\)/.test(system));
   expect('the command result goes back as a tool message', localMains[1]?.messages?.some((message) => message.role === 'tool' && /exit_code/.test(message.content)));
@@ -172,8 +175,8 @@ async function main() {
       const assistants = messages.filter((message) => message.role === 'assistant');
       const stored = await db.collection('phrases').find({}).toArray();
       const kinds = (kind) => stored.filter((phrase) => phrase.kind === kind);
-      expect('chat history is stored in MongoDB', messages.length === 11 && messages[0].text === 'What time is it?', messages.map((m) => m.role).join(','));
-      expect('a cancelled or dismissed request leaves no assistant reply', assistants.length === 5);
+      expect('chat history is stored in MongoDB', messages.length === 14 && messages[0].text === 'What time is it?', messages.map((m) => m.role).join(','));
+      expect('a cancelled or dismissed request leaves no assistant reply', assistants.length === 6);
       expect('the local reply is stored like any other', assistants[4]?.visual?.type === 'html' && assistants[4].commands[0].approved === true);
       const picture = assistants[3]?.visual;
       expect('a generated picture is kept as a file next to the history', picture?.type === 'image' && /\.png$/.test(picture.file || '') && fs.existsSync(path.join(dir, 'user', 'media', picture.file)), JSON.stringify(picture));

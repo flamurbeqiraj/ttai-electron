@@ -85,6 +85,21 @@
       <span>save</span>
     </button>
 
+    <dialog id="user-input" class="card input-card" aria-labelledby="input-prompt" aria-describedby="input-hint">
+      <form id="input-form">
+        <div class="label" id="input-kind"></div>
+        <h1 id="input-prompt"></h1>
+        <p id="input-hint"></p>
+        <textarea id="input-text" class="field" rows="6" aria-label="Text to send" spellcheck="false" hidden></textarea>
+        <input id="input-file" class="field" type="file" aria-label="File to send" hidden />
+        <p id="input-error" role="alert" hidden></p>
+        <div class="input-actions">
+          <button id="input-cancel" type="button">Cancel</button>
+          <button id="input-send" type="submit" disabled>Send</button>
+        </div>
+      </form>
+    </dialog>
+
     <!-- First start: the assistant asks for its name. -->
     <section id="welcome" hidden>
       <div class="card narrow">
@@ -180,6 +195,10 @@
             <li>
               <h2>Answer</h2>
               <p><b data-name></b> speaks the answer. When there is something to show, it fills the window and the orb moves to the corner. <b>Save</b> keeps it as a file.</p>
+            </li>
+            <li>
+              <h2>Share text or a file</h2>
+              <p>When <b data-name></b> needs something from you, a field opens. Paste or type your text, or choose a file when asked. <b>Send</b> continues the request. <b>Cancel</b> or <b>Esc</b> stops it.</p>
             </li>
             <li>
               <h2>Commands</h2>
